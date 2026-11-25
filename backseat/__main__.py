@@ -1,4 +1,4 @@
-"""Entry point: python -m backseat [--config config.toml] [--video URL]"""
+﻿"""Entry point: python -m backseat [--config config.toml] [--video URL]"""
 from __future__ import annotations
 
 import argparse
@@ -62,10 +62,10 @@ def main() -> int:
     parser.add_argument("--brain", choices=["openai", "claude", "ollama", "fake"],
                         help="override brain.backend, e.g. --brain ollama to run locally without a key")
     args = parser.parse_args()
-    # Log to the console window and to logs/backseat.log, so it can be watched live and read later.
+    # Log to stdout (the console window) and to logs/backseat.log, so it can be watched live and read later.
     Path("logs").mkdir(exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S",
-                        handlers=[logging.StreamHandler(), logging.FileHandler("logs/backseat.log", encoding="utf-8")])
+                        handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler("logs/backseat.log", encoding="utf-8")])
     load_remembered_keys()
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
