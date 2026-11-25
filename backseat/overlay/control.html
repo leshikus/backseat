@@ -25,6 +25,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   #mute { width: 100%; padding: 14px; font-size: 17px; font-weight: 600; cursor: pointer; }
   #mute.on { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .row button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   #status { color: var(--quiet); min-height: 1.4em; margin-top: 10px; }
   #status.warn { color: var(--danger); }
 </style>
@@ -36,6 +37,25 @@
 
   <div class="card">
     <button id="mute" type="button">Mute her</button>
+  </div>
+
+  <div class="card">
+    <label>What she's watching</label>
+    <p id="watching" class="sub" style="margin:0 0 10px"></p>
+    <label>What she last saw</label>
+    <p id="seen" class="sub" style="margin:0"></p>
+  </div>
+
+  <div class="card" id="brainCard">
+    <label>Brain</label>
+    <div class="row" style="margin-bottom:14px">
+      <button id="brain-ollama" type="button">Local (free)</button>
+      <button id="brain-openai" type="button">OpenAI</button>
+    </div>
+    <label for="key">OpenAI key <span id="keyState"></span></label>
+    <input id="key" type="password" autocomplete="off" placeholder="sk-..." style="width:100%;font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:8px">
+    <label style="font-weight:400;justify-content:flex-start;gap:8px"><input id="remember" type="checkbox" checked> Remember on this PC (like <code>setx</code>)</label>
+    <div class="row"><button id="saveKey" type="button">Check and use key</button></div>
   </div>
 
   <div class="card" id="voiceCard">
@@ -77,8 +97,36 @@ function render() {
   $("pitchValue").textContent = signed(state.pitch, " Hz");
   const match = Object.entries(state.presets).find(([, v]) => v[0] === state.rate && v[1] === state.pitch);
   $("preset").value = match ? match[0] : "";
+  $("watching").textContent = state.watching || "Unknown";
+  $("seen").textContent = state.seen || "Nothing yet. She describes the screen each time she looks.";
+  $("brainCard").style.display = state.brain ? "" : "none";
+  for (const b of ["ollama", "openai"]) $("brain-" + b).classList.toggle("active", state.brain === b);
+  $("keyState").textContent = state.openai_key ? "set (" + state.openai_key + ")" : "not set";
   if (!state.overlay) status("No overlay is open, so test lines won't be heard. Open the overlay in OBS.", true);
 }
+
+for (const b of ["ollama", "openai"]) {
+  $("brain-" + b).onclick = async () => {
+    status("Switching brain...");
+    const resp = await fetch("/api/brain", { method: "POST", headers: { "Content-Type": "application/json" },
+                                             body: JSON.stringify({ backend: b }) });
+    const r = await resp.json();
+    if (!r.ok) { status(r.error, true); return; }
+    state = r; render(); status(b === "openai" ? "Now thinking with OpenAI." : "Now thinking with the local model.");
+  };
+}
+$("saveKey").onclick = async () => {
+  const key = $("key").value.trim();
+  if (!key) { status("Paste your OpenAI key first.", true); return; }
+  status("Checking the key with OpenAI...");
+  const resp = await fetch("/api/openai-key", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify({ key, remember: $("remember").checked }) });
+  const r = await resp.json();
+  $("key").value = "";
+  if (!r.ok) { status(r.error, true); return; }
+  state = r; render();
+  status("Key works" + (r.remembered ? " and is remembered on this PC." : ".") + " Click OpenAI above to use it.");
+};
 
 async function load() {
   try {

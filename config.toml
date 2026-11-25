@@ -11,9 +11,10 @@ description = "A quick-witted, warm gamer girl who teases the player a little an
 [vision]
 # "screen" captures a whole monitor, including anything private on it.
 # "obs" asks OBS for one source only, and also works with exclusive-fullscreen games.
-source = "screen"
+# "auto" uses OBS when its WebSocket server is on (Tools > WebSocket Server Settings), else the monitor.
+source = "auto"
 monitor = 1
-obs_source = "Game Capture"   # name of the game source in OBS (not the scene, or the overlay gets captured too)
+obs_source = "auto"          # "auto" = the game/window/display capture in the live OBS scene; or a source name
 obs_host = "127.0.0.1"
 obs_port = 4455
 width = 768                   # frames are downscaled to this width before leaving the machine

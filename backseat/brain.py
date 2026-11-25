@@ -20,11 +20,12 @@ EMOTIONS = ["neutral", "happy", "excited", "surprised", "sad", "annoyed", "think
 SCHEMA = {
     "type": "object",
     "properties": {
+        "seen": {"type": "string"},
         "speak": {"type": "boolean"},
         "text": {"type": "string"},
         "emotion": {"type": "string", "enum": EMOTIONS},
     },
-    "required": ["speak", "text", "emotion"],
+    "required": ["seen", "speak", "text", "emotion"],
     "additionalProperties": False,
 }
 # Models that accept the server-side refusal fallback.
@@ -44,6 +45,7 @@ class Decision:
     speak: bool
     text: str = ""
     emotion: str = "neutral"
+    seen: str = ""  # one sentence on what the model sees, for the log and the control page
 
 
 SILENT = Decision(False)
@@ -62,6 +64,8 @@ def system_prompt(persona: Persona) -> str:
 You speak out loud in {persona.language}. Nobody prompts you: you are called repeatedly and decide for yourself whether to say something right now.
 
 Each call gives you recent screenshots of the game, oldest first, then a JSON block with new viewer chat, the lines you said recently, and why you were woken.
+
+Always fill "seen" with one plain sentence describing what is on the newest screenshot, even when you stay quiet. It is only logged for the streamer, never spoken.
 
 Set speak=true when something actually happened on screen, a viewer said something worth answering, or the stream has gone quiet and you have something fresh to add. Otherwise set speak=false with empty text. Staying quiet is often right.
 
@@ -92,10 +96,11 @@ def parse_decision(raw: str) -> Decision:
         data = json.loads(raw)
         speak, text = bool(data["speak"]), str(data["text"]).strip()
         emotion = data["emotion"] if data.get("emotion") in EMOTIONS else "neutral"
+        seen = " ".join(str(data.get("seen", "")).split())[:300]
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         log.warning("unparseable model output: %r", exc)
         return SILENT
-    return Decision(speak and bool(text), text, emotion)
+    return Decision(speak and bool(text), text, emotion, seen)
 
 
 def _b64(frame: Frame) -> str:
@@ -240,12 +245,13 @@ class FakeBrain:
         pass
 
     async def decide(self, moment: Moment) -> Decision:
+        seen = f"{len(moment.frames)} frame(s); the fake brain does not look at them"
         if moment.chat:
             m = moment.chat[-1]
-            return Decision(True, f"Hello {m.author}, I can read your message.", "happy")
+            return Decision(True, f"Hello {m.author}, I can read your message.", "happy", seen)
         if moment.trigger == "scene":
-            return Decision(True, "Something just changed on the screen.", "surprised")
-        return Decision(True, "Testing, testing. The stage is working.", "neutral")
+            return Decision(True, "Something just changed on the screen.", "surprised", seen)
+        return Decision(True, "Testing, testing. The stage is working.", "neutral", seen)
 
 
 def make_brain(cfg: BrainConfig, persona: Persona):

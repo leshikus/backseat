@@ -34,6 +34,7 @@ class Director:
         self.calls: deque[float] = deque()
         self.recent: deque[str] = deque(maxlen=8)
         self.seen = None  # thumbnail of the newest frame the model has looked at
+        self.last_seen = ""  # the model's latest one-sentence description of the screen
 
     def trigger(self) -> str | None:
         """Why the model should be consulted right now, or None."""
@@ -75,6 +76,9 @@ class Director:
         self.calls.append(now)
         chat = self.inbox.drain()
         decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger))
+        if decision.seen:
+            self.last_seen = decision.seen
+            log.info("[%s] sees: %s", trigger, decision.seen)
         if not decision.speak:
             log.info("[%s] stayed quiet", trigger)
             return False

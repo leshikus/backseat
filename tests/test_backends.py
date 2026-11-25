@@ -85,7 +85,7 @@ def test_ollama_round_trip():
 
     assert asyncio.run(go()).text == "Nice!"
     assert seen["messages"][1]["images"]
-    assert seen["format"]["required"] == ["speak", "text", "emotion"]
+    assert seen["format"]["required"] == ["seen", "speak", "text", "emotion"]
 
 
 def test_sovits_round_trip():

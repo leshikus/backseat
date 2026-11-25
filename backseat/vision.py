@@ -4,11 +4,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import json
 import logging
 import os
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -29,6 +32,9 @@ class ScreenSource:
     def __init__(self, monitor: int):
         self.monitor = monitor
 
+    def describe(self) -> str:
+        return f"the whole of monitor {self.monitor} (her own overlay too, if it's on that monitor)"
+
     def grab(self) -> Image.Image:
         import mss
 
@@ -38,19 +44,78 @@ class ScreenSource:
         return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
 
 
+# OBS input kinds that show the game. Browser sources (her overlay), cameras and text are skipped.
+CAPTURE_KINDS = ("game_capture", "window_capture", "monitor_capture", "screen_capture", "xcomposite_input")
+
+
+def obs_saved_password() -> str:
+    """OBS keeps its WebSocket password in its own config; read it locally so nobody has to copy it."""
+    path = Path(os.environ.get("APPDATA", "")) / "obs-studio" / "plugin_config" / "obs-websocket" / "config.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("server_password", "")
+    except (OSError, ValueError):
+        return ""
+
+
+def window_title(setting: str) -> str:
+    """OBS stores a window as 'Title:Class:app.exe' with ':' written as '#3A'."""
+    title = (setting or "").split(":")[0]
+    return title.replace("#3A", ":").replace("#22", '"') or "(no window chosen)"
+
+
 class ObsSource:
-    def __init__(self, cfg: Vision):
+    """Screenshots of one OBS source, by default the capture source in the scene that is live."""
+
+    def __init__(self, cfg: Vision, timeout: int = 5):
         import obsws_python as obs
 
-        self.name = cfg.obs_source
+        self.auto = cfg.obs_source.strip().lower() in ("", "auto")
         self.width = cfg.width
+        self.lock = threading.Lock()  # screenshots and the control page share one connection
         self.client = obs.ReqClient(
             host=cfg.obs_host, port=cfg.obs_port,
-            password=os.environ.get("OBS_PASSWORD", ""), timeout=5,
+            password=os.environ.get("OBS_PASSWORD") or obs_saved_password(), timeout=timeout,
         )
+        self.name = self.detect() if self.auto else cfg.obs_source
+
+    def detect(self) -> str:
+        scene = self.client.get_current_program_scene().current_program_scene_name
+        for item in self.client.get_scene_item_list(scene).scene_items:
+            if item.get("sceneItemEnabled") and item.get("inputKind") in CAPTURE_KINDS:
+                log.info("watching OBS source %r in scene %r", item["sourceName"], scene)
+                return item["sourceName"]
+        raise LookupError(f"the live OBS scene {scene!r} has no visible game, window or display capture")
+
+    def describe(self) -> str:
+        try:
+            with self.lock:
+                resp = self.client.get_input_settings(self.name)
+        except Exception:
+            return f"OBS source {self.name!r}"
+        settings, kind = resp.input_settings, resp.input_kind
+        if kind == "game_capture" and settings.get("capture_mode", "any_fullscreen") == "any_fullscreen":
+            what = "any fullscreen game"
+        elif kind in ("game_capture", "window_capture"):
+            what = f"the window {window_title(settings.get('window', ''))!r}"
+        elif kind == "monitor_capture":
+            what = "a whole display"
+        else:
+            what = kind
+        return f"OBS source {self.name!r}, showing {what}"
+
+    def _shot(self):
+        with self.lock:
+            return self.client.get_source_screenshot(self.name, "jpg", self.width, None, 80)
 
     def grab(self) -> Image.Image:
-        resp = self.client.get_source_screenshot(self.name, "jpg", self.width, None, 80)
+        try:
+            resp = self._shot()
+        except Exception:
+            if not self.auto:
+                raise
+            with self.lock:
+                self.name = self.detect()  # the scene or source changed: look again
+            resp = self._shot()
         data = resp.image_data.split(",", 1)[1]
         return Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
 
@@ -102,6 +167,12 @@ def make_source(cfg: Vision):
         return ScreenSource(cfg.monitor)
     if cfg.source == "obs":
         return ObsSource(cfg)
+    if cfg.source == "auto":
+        try:
+            return ObsSource(cfg, timeout=2)
+        except Exception as exc:
+            log.info("OBS not usable (%s); watching monitor %d instead", type(exc).__name__, cfg.monitor)
+            return ScreenSource(cfg.monitor)
     raise ValueError(f"unknown vision.source {cfg.source!r}")
 
 

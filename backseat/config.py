@@ -15,9 +15,9 @@ class Persona:
 
 @dataclass
 class Vision:
-    source: str = "screen"
+    source: str = "auto"
     monitor: int = 1
-    obs_source: str = "Game Capture"
+    obs_source: str = "auto"
     obs_host: str = "127.0.0.1"
     obs_port: int = 4455
     width: int = 768

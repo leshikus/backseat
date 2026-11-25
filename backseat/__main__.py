@@ -23,15 +23,16 @@ async def main_async(cfg, config_path: str) -> None:
     await brain.check()
     voice = make_voice(cfg.voice)
     stage = Stage(cfg.server.host, cfg.server.port)
-    stage.extra_routes = Control(stage, voice, config_path).routes()
-    await stage.start()
-    log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
-    log.info("controls for you: %scontrol", stage.url)
-
-    sampler = Sampler(make_source(cfg.vision), cfg.vision.width, cfg.vision.interval)
+    source = make_source(cfg.vision)
+    log.info("watching %s", await asyncio.to_thread(source.describe))
+    sampler = Sampler(source, cfg.vision.width, cfg.vision.interval)
     inbox = Inbox()
     director = Director(cfg.director, sampler, inbox, brain, voice, stage,
                         cfg.brain.frames_per_decision)
+    stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes()
+    await stage.start()
+    log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
+    log.info("controls for you: %scontrol", stage.url)
     tasks = [sampler.run(), director.run()]
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
@@ -48,6 +49,8 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    # obsws_python logs the OBS password in plain text when it connects: keep it out of every log.
+    logging.getLogger("obsws_python").setLevel(logging.CRITICAL)
 
     cfg = config_module.load(args.config)
     if args.video:
