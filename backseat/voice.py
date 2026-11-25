@@ -1,25 +1,40 @@
 """Text to speech. A voice returns encoded audio, or None for captions only."""
 from __future__ import annotations
 
+import asyncio
+
 import aiohttp
 
 from .config import Voice
+from .lang import plain, segments
 
 
 class EdgeVoice:
+    """Microsoft voices. German phrases go to a separate request with a native German voice,
+    because the free service ignores language markup and English voices mispronounce German."""
+
     def __init__(self, cfg: Voice):
         self.voice = cfg.voice
+        self.german_voice = cfg.german_voice
         self.rate = cfg.rate
         self.pitch = cfg.pitch
 
-    async def synthesize(self, text: str) -> bytes | None:
+    async def _one(self, text: str, voice: str) -> bytes:
         import edge_tts
 
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, self.voice, rate=self.rate, pitch=self.pitch).stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=self.rate, pitch=self.pitch).stream():
             if chunk["type"] == "audio":
                 audio.extend(chunk["data"])
         return bytes(audio)
+
+    async def synthesize(self, text: str) -> bytes | None:
+        parts = segments(text)
+        clips = await asyncio.gather(*(
+            self._one(chunk, self.german_voice if lang == "de" else self.voice) for lang, chunk in parts
+        ))
+        # Every Edge voice returns the same MP3 format, so the frames join into one playable clip.
+        return b"".join(clips)
 
 
 class SoVitsVoice:
@@ -30,7 +45,7 @@ class SoVitsVoice:
 
     async def synthesize(self, text: str) -> bytes | None:
         body = {
-            "text": text,
+            "text": plain(text),
             "text_lang": self.cfg.sovits_text_lang,
             "ref_audio_path": self.cfg.sovits_ref_audio,
             "prompt_text": self.cfg.sovits_ref_text,

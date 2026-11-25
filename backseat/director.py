@@ -9,6 +9,7 @@ from collections import deque
 from .brain import BrainFatal, BrainTransient, Moment
 from .chat import Inbox
 from .config import Director as DirectorConfig
+from .lang import plain
 from .safety import repeats, speech_allowed, spoken
 from .vision import difference, pick
 
@@ -75,17 +76,18 @@ class Director:
         if not decision.speak:
             log.info("[%s] stayed quiet", trigger)
             return False
-        decision.text = spoken(decision.text)
-        if repeats(decision.text, list(self.recent)):
-            log.info("[%s] dropped a repeat: %s", trigger, decision.text)
+        tagged = spoken(decision.text)  # may hold <de>...</de> marks for the voice
+        text = plain(tagged)  # what subtitles, logs and the filters see
+        if repeats(text, list(self.recent)):
+            log.info("[%s] dropped a repeat: %s", trigger, text)
             return False
-        if not speech_allowed(decision.text, self.cfg.blocked_words):
-            log.warning("[%s] line blocked by filter: %r", trigger, decision.text)
+        if not speech_allowed(text, self.cfg.blocked_words):
+            log.warning("[%s] line blocked by filter: %r", trigger, text)
             return False
-        log.info("[%s] (%s) %s", trigger, decision.emotion, decision.text)
-        audio = await self.voice.synthesize(decision.text)
-        self.recent.append(decision.text)
-        await self.stage.say(decision.text, decision.emotion, audio)
+        log.info("[%s] (%s) %s", trigger, decision.emotion, text)
+        audio = await self.voice.synthesize(tagged)
+        self.recent.append(text)
+        await self.stage.say(text, decision.emotion, audio)
         self.last_spoke = self.clock()
         return True
 
