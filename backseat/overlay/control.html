@@ -52,6 +52,14 @@
     <p id="ocr" class="sub" style="margin:0;max-height:7em;overflow:auto"></p>
   </div>
 
+  <div class="card" id="styleCard">
+    <label>What she talks about</label>
+    <div class="row">
+      <button id="style-strategy" type="button">Strategy hints</button>
+      <button id="style-banter" type="button">Banter</button>
+    </div>
+  </div>
+
   <div class="card" id="brainCard">
     <label>Brain</label>
     <div class="row" style="margin-bottom:14px">
@@ -110,10 +118,22 @@ function render() {
   $("ocr").textContent = (state.screen_text || []).join("  ·  ") || "—";
   $("brainCard").style.display = state.brain ? "" : "none";
   for (const b of ["ollama", "openai"]) $("brain-" + b).classList.toggle("active", state.brain === b);
+  $("styleCard").style.display = state.style ? "" : "none";
+  for (const s of ["strategy", "banter"]) $("style-" + s).classList.toggle("active", state.style === s);
   $("keyState").textContent = state.openai_key ? "set (" + state.openai_key + ")" : "not set";
   if (!state.overlay) status("No overlay is open, so test lines won't be heard. Open the overlay in OBS.", true);
 }
 
+for (const s of ["strategy", "banter"]) {
+  $("style-" + s).onclick = async () => {
+    const resp = await fetch("/api/style", { method: "POST", headers: { "Content-Type": "application/json" },
+                                             body: JSON.stringify({ style: s }) });
+    const r = await resp.json();
+    if (!r.ok) { status("Couldn't change style.", true); return; }
+    state = r; render();
+    status(s === "strategy" ? "She'll give strategy hints from her next look." : "She'll banter from her next look.");
+  };
+}
 for (const b of ["ollama", "openai"]) {
   $("brain-" + b).onclick = async () => {
     status("Switching brain...");

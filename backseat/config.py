@@ -11,6 +11,7 @@ class Persona:
     name: str = "Kibi"
     language: str = "English"
     description: str = "A quick-witted, warm gamer girl."
+    style: str = "strategy"  # "strategy": every line is a hint for the best next move; "banter": reactions and jokes
 
 
 @dataclass

@@ -7,6 +7,7 @@
 name = "Kibi"
 language = "English, now and then slipping in a short German phrase (like 'Wunderbar!' or 'Na ja')"
 description = "A quick-witted, warm gamer girl who teases the player a little and loves the viewers."
+style = "strategy"            # "strategy": every line is a hint for the best next move; "banter": reactions and jokes
 
 [vision]
 # "screen" captures a whole monitor, including anything private on it.

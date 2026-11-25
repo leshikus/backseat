@@ -141,3 +141,14 @@ def test_save_adds_missing_pitch_line(tmp_path):
     save_voice(path, "+4%", "-10Hz")
     cfg = load(path)
     assert cfg.voice.rate == "+4%" and cfg.voice.pitch == "-10Hz" and cfg.server.port == 1
+
+
+def test_style_switch_updates_the_live_prompt_and_config(tmp_path):
+    async def body(session, stage, voice, path):
+        async with session.post(f"{stage.url}api/style", json={"style": "banter"}) as r:
+            state = await r.json()
+        assert state["style"] == "banter"
+        assert 'style = "banter"' in path.read_text(encoding="utf-8")
+        async with session.post(f"{stage.url}api/style", json={"style": "nonsense"}) as r:
+            assert r.status == 400
+    run(with_control_cfg(tmp_path, body))

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from .brain import BrainFatal, make_brain
+from .brain import STYLES, BrainFatal, make_brain, system_prompt
 from .lang import plain
 
 log = logging.getLogger(__name__)
@@ -48,8 +48,9 @@ def save_setting(config_path: Path, section: str, key: str, value: str) -> None:
     """Set one key in one [section] of config.toml, keeping every other line and comment."""
     text = config_path.read_text(encoding="utf-8")
     start = text.find(f"[{section}]")
-    if start < 0:
-        raise ValueError(f"config has no [{section}] section")
+    if start < 0:  # add the section at the end
+        text = text.rstrip("\n") + f"\n\n[{section}]\n"
+        start = text.find(f"[{section}]")
     end = text.find("\n[", start + 1)
     end = len(text) if end < 0 else end
     block = text[start:end]
@@ -101,6 +102,7 @@ class Control:
             web.post("/api/test", self._test),
             web.post("/api/save", self._save),
             web.post("/api/brain", self._set_brain),
+            web.post("/api/style", self._set_style),
             web.post("/api/openai-key", self._set_key),
         ]
 
@@ -142,6 +144,7 @@ class Control:
             "pitch_range": PITCH_RANGE,
             "overlay": bool(self.stage.clients),
             "brain": self.cfg.brain.backend if self.cfg else None,
+            "style": self.cfg.persona.style if self.cfg else None,
             "openai_key": _masked(os.environ.get("OPENAI_API_KEY")),
             "watching": await self._watching_text(),
             "seen": getattr(self.director, "last_seen", ""),
@@ -208,6 +211,19 @@ class Control:
                 text = "OpenAI isn't usable yet: enter a key below." if not os.environ.get("OPENAI_API_KEY") else \
                     _openai_problem(text, self.cfg.brain.openai_model)
             return web.json_response({"ok": False, "error": text}, status=400)
+        return web.json_response({"ok": True, **await self._snapshot()})
+
+    async def _set_style(self, request: web.Request) -> web.Response:
+        body = await self._json(request)
+        style = body.get("style")
+        if style not in STYLES or self.cfg is None:
+            raise web.HTTPBadRequest(text=f"style must be one of {', '.join(STYLES)}")
+        self.cfg.persona.style = style
+        brain = getattr(self.director, "brain", None)
+        if brain is not None and hasattr(brain, "system"):
+            brain.system = system_prompt(self.cfg.persona)  # takes effect on her next look
+        save_setting(self.config_path, "persona", "style", style)
+        log.info("commentary style is now %s", style)
         return web.json_response({"ok": True, **await self._snapshot()})
 
     async def _set_key(self, request: web.Request) -> web.Response:

@@ -277,3 +277,12 @@ def test_model_reading_and_notes_are_parsed_and_trimmed():
 def test_missing_reading_lists_are_tolerated():
     d = parse_decision('{"speak": true, "text": "hi", "emotion": "happy"}')
     assert d.speak and d.reads == [] and d.notices == []
+
+
+def test_strategy_style_asks_for_hints_and_banter_does_not():
+    from backseat.brain import system_prompt
+    from backseat.config import Persona
+    strategy = system_prompt(Persona(style="strategy"))
+    banter = system_prompt(Persona(style="banter"))
+    assert "backseat strategist" in strategy and "never invent" in strategy
+    assert "backseat strategist" not in banter and "Staying quiet is often right" in banter
