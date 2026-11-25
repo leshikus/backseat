@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,13 @@ class ScreenReader:
         self._lock = asyncio.Lock()
         self.latest: list[str] = []  # text from the most recent read, used by the Director
         self.latest_boxes: list[tuple[int, int, int, int]] = []  # x, y, width, height of each word read
+        self.events: list[str] = []  # newly appeared lines with an event word, waiting for the Director
+        self.event_pattern: re.Pattern | None = None
+
+    def watch_for(self, words: list[str]) -> None:
+        """Lines that newly show one of these words (whole words, any case) become game events."""
+        words = [w.strip() for w in words if w.strip()]
+        self.event_pattern = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, words)) + r")(?!\w)", re.I) if words else None
 
     async def start(self) -> bool:
         if self.broken:
@@ -145,6 +153,7 @@ class ScreenReader:
             lines = await self.read(image)
             new = [line for line in lines if line not in set(self.latest)]
             self.latest = lines
+            self.events.extend(line for line in new if self.event_pattern and self.event_pattern.search(line))
             await asyncio.to_thread(self.save_report, image, lines)
             if new:  # log only what appeared since the last read, so scrolling text doesn't flood the log
                 log.info("[ocr] %d words in %d lines; new: %s", sum(len(l.split()) for l in lines), len(lines),

@@ -39,26 +39,41 @@ class Director:
         self.last_screen_text: list[str] = []
         self.last_reads: list[str] = []
         self.last_notices: list[str] = []
+        self.hint_requested = False
+
+    # talk level -> (screen change that counts, seconds of quiet before a check-in); None = never
+    LEVELS = {"chat": (None, None), "some": (0.2, 180.0), "lots": ("config", "config")}
+
+    def request_hint(self) -> None:
+        """The streamer asked for a hint (Ctrl+Alt+H or the control page)."""
+        self.hint_requested = True
 
     def trigger(self) -> str | None:
         """Why the model should be consulted right now, or None."""
         now = self.clock()
-        if now - self.last_spoke < self.cfg.min_gap:
-            return None
-        if now - self.last_decision < self.cfg.min_decision_interval:
-            return None
         while self.calls and now - self.calls[0] >= 3600:
             self.calls.popleft()
         if len(self.calls) >= self.cfg.max_calls_per_hour:
             return None
+        if self.hint_requested:  # asked for: no waiting for the usual pauses
+            return "hint"
+        if now - self.last_spoke < self.cfg.min_gap:
+            return None
+        if now - self.last_decision < self.cfg.min_decision_interval:
+            return None
         if len(self.inbox):
             return "chat"
+        if self.reader is not None and getattr(self.reader, "events", None):
+            return "event"
+        change, quiet = self.LEVELS.get(self.cfg.talk, self.LEVELS["chat"])
+        change = self.cfg.change_threshold if change == "config" else change
+        quiet = self.cfg.max_silence if quiet == "config" else quiet
         latest = self.sampler.latest()
-        if latest is not None and (
-            self.seen is None or difference(latest.thumb, self.seen) >= self.cfg.change_threshold
+        if change is not None and latest is not None and (
+            self.seen is None or difference(latest.thumb, self.seen) >= change
         ):
             return "scene"
-        if now - max(self.last_spoke, self.last_quiet_check) >= self.cfg.max_silence:
+        if quiet is not None and now - max(self.last_spoke, self.last_quiet_check) >= quiet:
             return "silence"
         return None
 
@@ -79,10 +94,16 @@ class Director:
         self.last_quiet_check = now
         self.calls.append(now)
         chat = self.inbox.drain()
+        self.hint_requested = False
         # The OCR watcher reads the screen on its own whenever the text area changes; use its latest result.
         screen_text: list[str] = list(self.reader.latest) if self.reader is not None else []
         self.last_screen_text = screen_text
-        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text))
+        event = ""
+        if trigger == "event":
+            event = " | ".join(self.reader.events)
+            self.reader.events.clear()
+            log.info("[event] new on screen: %s", event)
+        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text, event))
         if decision.seen:
             self.last_seen = decision.seen
             log.info("[%s] sees: %s", trigger, decision.seen)

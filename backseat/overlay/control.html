@@ -52,6 +52,16 @@
     <p id="ocr" class="sub" style="margin:0;max-height:7em;overflow:auto"></p>
   </div>
 
+  <div class="card" id="talkCard">
+    <label>How much she talks</label>
+    <div class="row" style="margin-bottom:10px">
+      <button id="talk-chat" type="button">Chat + events</button>
+      <button id="talk-some" type="button">Some</button>
+      <button id="talk-lots" type="button">Lots</button>
+    </div>
+    <div class="row"><button id="hint" type="button" class="primary">Give me a hint now (Ctrl+Alt+H)</button></div>
+  </div>
+
   <div class="card" id="styleCard">
     <label>What she talks about</label>
     <div class="row">
@@ -119,11 +129,29 @@ function render() {
   $("brainCard").style.display = state.brain ? "" : "none";
   for (const b of ["ollama", "openai"]) $("brain-" + b).classList.toggle("active", state.brain === b);
   $("styleCard").style.display = state.style ? "" : "none";
+  $("talkCard").style.display = state.talk ? "" : "none";
+  for (const t of ["chat", "some", "lots"]) $("talk-" + t).classList.toggle("active", state.talk === t);
   for (const s of ["strategy", "banter"]) $("style-" + s).classList.toggle("active", state.style === s);
   $("keyState").textContent = state.openai_key ? "set (" + state.openai_key + ")" : "not set";
   if (!state.overlay) status("No overlay is open, so test lines won't be heard. Open the overlay in OBS.", true);
 }
 
+const TALK_NOTES = { chat: "She answers chat and reacts to game events; press Ctrl+Alt+H for hints.",
+                     some: "Also big screen changes, and a check-in after 3 quiet minutes.",
+                     lots: "She comments on everything that changes and fills silences." };
+for (const t of ["chat", "some", "lots"]) {
+  $("talk-" + t).onclick = async () => {
+    const resp = await fetch("/api/talk", { method: "POST", headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ talk: t }) });
+    const r = await resp.json();
+    if (!r.ok) { status("Couldn't change it.", true); return; }
+    state = r; render(); status(TALK_NOTES[t]);
+  };
+}
+$("hint").onclick = async () => {
+  await fetch("/api/hint", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  status("Asked her for a hint; she'll answer as soon as she can.");
+};
 for (const s of ["strategy", "banter"]) {
   $("style-" + s).onclick = async () => {
     const resp = await fetch("/api/style", { method: "POST", headers: { "Content-Type": "application/json" },

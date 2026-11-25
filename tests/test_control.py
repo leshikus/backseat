@@ -126,10 +126,13 @@ async def with_control_cfg(tmp_path, body):
     cfg = Config()
     cfg.brain.backend = "fake"
     source = SimpleNamespace(describe=lambda: "a test picture")
-    director = SimpleNamespace(sampler=SimpleNamespace(source=source), last_seen="A kart race in a jungle.", brain=None)
+    director = SimpleNamespace(sampler=SimpleNamespace(source=source), last_seen="A kart race in a jungle.", brain=None,
+                               hints=[])
+    director.request_hint = lambda: director.hints.append(1)
     stage = Stage("127.0.0.1", 18797)
     voice = EdgeVoice(Voice())
     stage.extra_routes = Control(stage, voice, path, director, cfg).routes()
+    stage.test_director = director
     await stage.start()
     async with aiohttp.ClientSession() as session:
         return await body(session, stage, voice, path)
@@ -151,4 +154,17 @@ def test_style_switch_updates_the_live_prompt_and_config(tmp_path):
         assert 'style = "banter"' in path.read_text(encoding="utf-8")
         async with session.post(f"{stage.url}api/style", json={"style": "nonsense"}) as r:
             assert r.status == 400
+    run(with_control_cfg(tmp_path, body))
+
+
+def test_talk_level_and_hint_from_the_control_page(tmp_path):
+    async def body(session, stage, voice, path):
+        director = stage.test_director
+        async with session.post(f"{stage.url}api/talk", json={"talk": "some"}) as r:
+            assert (await r.json())["talk"] == "some"
+        assert 'talk = "some"' in path.read_text(encoding="utf-8")
+        async with session.post(f"{stage.url}api/hint", json={}) as r:
+            assert r.status == 200
+        assert director.hints == [1]
+
     run(with_control_cfg(tmp_path, body))

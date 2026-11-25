@@ -60,14 +60,24 @@ class Voice:
     sovits_text_lang: str = "en"
 
 
+DEFAULT_EVENT_WORDS = ["victory", "defeat", "defeated", "game over", "you died", "level up", "achievement",
+                       "quest complete", "mission complete", "new record", "turn complete", "you win", "you lose"]
+
+
 @dataclass
 class Director:
+    # How much she talks on her own:
+    #   "chat": answers chat, reacts to game events in the screen text, gives hints on request
+    #   "some": also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
+    #   "lots": every visible change, and fills silences after max_silence
+    talk: str = "chat"
     tick: float = 0.5
     min_gap: float = 5.0
-    max_silence: float = 30.0
+    max_silence: float = 30.0  # used by "lots"
     min_decision_interval: float = 6.0
-    change_threshold: float = 0.08
+    change_threshold: float = 0.08  # used by "lots"; "some" waits for 0.2, a cut to a new screen
     max_calls_per_hour: int = 360
+    event_words: list[str] = field(default_factory=lambda: list(DEFAULT_EVENT_WORDS))
     blocked_words: list[str] = field(default_factory=list)
 
 
@@ -76,6 +86,7 @@ class Server:
     host: str = "127.0.0.1"
     port: int = 8765
     mute_hotkey: str = "ctrl+alt+m"  # system-wide mute toggle; "" turns it off
+    hint_hotkey: str = "ctrl+alt+h"  # system-wide "give me a strategy hint now"
 
 
 @dataclass

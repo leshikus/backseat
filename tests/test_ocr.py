@@ -97,3 +97,11 @@ def test_long_log_text_is_cut_and_marked():
     assert shorten("short text") == "short text"
     cut = shorten("word " * 200)
     assert len(cut) < 400 and "[cut: " in cut and "more characters, full text in logs/ocr-latest.txt]" in cut
+
+
+def test_event_words_match_whole_words_only():
+    reader = ScreenReader()
+    reader.watch_for(["victory", "level up", "win"])
+    p = reader.event_pattern
+    assert p.search("VICTORY!") and p.search("You reached LEVEL UP") and p.search("you win")
+    assert not p.search("Window Capture") and not p.search("winter")

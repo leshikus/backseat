@@ -17,7 +17,8 @@
 </head>
 <body>
   <button id="b" type="button">…</button>
-  <p id="hint">Ctrl+Alt+M works too, even in a game</p>
+  <button id="h" type="button" style="background:#6b4bd8;flex:0 0 auto;min-height:40px;font-size:clamp(13px,4.5vw,20px)">Hint now</button>
+  <p id="hint">Ctrl+Alt+M mutes, Ctrl+Alt+H asks for a hint, even in a game</p>
 <script>
 const b = document.getElementById("b"), hint = document.getElementById("hint");
 let muted = null;
@@ -26,7 +27,7 @@ function show() {
   b.classList.toggle("muted", !!muted);
 }
 async function refresh() {
-  try { muted = (await (await fetch("/api/state")).json()).muted; show(); hint.textContent = "Ctrl+Alt+M works too, even in a game"; }
+  try { muted = (await (await fetch("/api/state")).json()).muted; show(); hint.textContent = "Ctrl+Alt+M mutes, Ctrl+Alt+H asks for a hint, even in a game"; }
   catch { b.textContent = "Backseat isn't running"; hint.textContent = ""; }
 }
 b.onclick = async () => {
@@ -37,6 +38,8 @@ b.onclick = async () => {
   } catch {}
   refresh();
 };
+document.getElementById("h").onclick = () =>
+  fetch("/api/hint", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 refresh();
 setInterval(refresh, 1500);
 </script>

@@ -59,14 +59,14 @@ class EdgeVoice:
     def plan(self, text: str) -> list[tuple[str, str]]:
         """Which voice says what. With german_mode = "respell", known phrases are spelled the way an
         English voice says them correctly ("Genau" -> "Geh-now") and stay inside the main voice's
-        sentence, so pitch and intonation match. A separate German voice would give every short
-        phrase its own intonation: measured -2.9 to +4.2 semitones away from Ava."""
+        sentence, so pitch and intonation match; the German voice is never used. A separate German
+        voice gives every short phrase its own intonation: measured -2.9 to +4.2 semitones from Ava."""
         parts: list[tuple[str, str]] = []
         for lang, chunk in segments(text):
             if lang == "de" and self.german_mode == "respell":
-                spoken = respell(chunk)
-                if spoken is not None:
-                    lang, chunk = "en", spoken
+                # Known phrases get an English-voice spelling; anything else is read by the main voice
+                # as written. The German voice is used only in german_mode = "voice".
+                lang, chunk = "en", respell(chunk) or chunk
             if parts and parts[-1][0] == lang:
                 parts[-1] = (lang, f"{parts[-1][1]} {chunk}")
             else:

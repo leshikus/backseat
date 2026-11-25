@@ -51,8 +51,8 @@ voice = "en-US-AvaMultilingualNeural"   # multilingual, so German phrases are pr
 #   anime    rate "+14%"  pitch "+35Hz"
 rate = "+14%"
 pitch = "+35Hz"
-german_voice = "de-DE-TanjaNeural"      # speaks German phrases the main voice has no spelling for
-german_mode = "respell"                 # "respell": known phrases in the main voice, same pitch; "voice": all German by german_voice
+german_voice = "de-DE-TanjaNeural"      # used only with german_mode = "voice"
+german_mode = "respell"                 # "respell": all German in the main voice, same pitch; "voice": German by german_voice
 sovits_url = "http://127.0.0.1:9880"
 sovits_ref_audio = ""         # path to a 3-10 s clip of the target voice, as seen by the server
 sovits_ref_text = ""          # exact transcript of that clip
@@ -60,13 +60,21 @@ sovits_ref_lang = "en"
 sovits_text_lang = "en"
 
 [director]
+# How much she talks on her own:
+#   "chat": answers chat, reacts to game events in the screen text, gives hints on Ctrl+Alt+H
+#   "some": also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
+#   "lots": every visible change, and fills silences after max_silence
+talk = "chat"
+# Screen text that counts as a game event (whole words, any case)
+event_words = ["victory", "defeat", "defeated", "game over", "you died", "level up", "achievement",
+               "quest complete", "mission complete", "new record", "turn complete", "you win", "you lose"]
 tick = 0.5
 min_gap = 5.0                 # minimum silence between lines
-max_silence = 30.0            # look at the game at least this often, even if nothing changed
+max_silence = 30.0            # "lots" only: look at the game at least this often
 min_decision_interval = 6.0   # minimum seconds between model calls
 # How far the picture must drift from the last frame the model saw before it looks again (0..1).
 # Measured: 10% darker = 0.03, camera flip = 0.08-0.15, cut to a loading screen = 0.25.
-change_threshold = 0.08
+change_threshold = 0.08       # "lots" only; "some" waits for 0.2
 max_calls_per_hour = 360      # hard spending cap
 blocked_words = []            # lines containing any of these are never spoken
 
@@ -74,3 +82,4 @@ blocked_words = []            # lines containing any of these are never spoken
 host = "127.0.0.1"
 port = 8765
 mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to mute or unmute her; "" turns it off
+hint_hotkey = "ctrl+alt+h"     # press anywhere to get her best strategy hint right now

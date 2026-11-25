@@ -29,7 +29,7 @@ def parse(combo: str) -> tuple[int, int]:
     return flags | _NOREPEAT, ord(key.upper())
 
 
-def start(combo: str, toggle, loop: asyncio.AbstractEventLoop) -> bool:
+def start(combo: str, toggle, loop: asyncio.AbstractEventLoop, what: str = "mute or unmute her") -> bool:
     """Listen for the shortcut on a background thread; call toggle() on the event loop when pressed."""
     if sys.platform != "win32" or not combo:
         return False
@@ -39,6 +39,7 @@ def start(combo: str, toggle, loop: asyncio.AbstractEventLoop) -> bool:
 
     def listen() -> None:
         user32 = ctypes.windll.user32
+        # Each shortcut has its own thread: RegisterHotKey delivers to the thread that registered it.
         ok[0] = bool(user32.RegisterHotKey(None, 1, flags, key))
         ready.set()
         if not ok[0]:
@@ -48,10 +49,10 @@ def start(combo: str, toggle, loop: asyncio.AbstractEventLoop) -> bool:
             if msg.message == _WM_HOTKEY:
                 loop.call_soon_threadsafe(toggle)
 
-    threading.Thread(target=listen, name="mute-hotkey", daemon=True).start()
+    threading.Thread(target=listen, name=f"hotkey-{combo}", daemon=True).start()
     ready.wait(2)
     if ok[0]:
-        log.info("press %s anywhere to mute or unmute her", combo.upper())
+        log.info("press %s anywhere to %s", combo.upper(), what)
     else:
         log.warning("couldn't register the %s shortcut (another app may use it)", combo.upper())
     return ok[0]

@@ -65,7 +65,7 @@ def frame(ts, shade=0):
 def rig(decision=Decision(True, "Nice jump!", "happy"), **overrides):
     clock, sampler, inbox = Clock(), Sampler(), Inbox()
     brain, stage = Brain(decision), Stage()
-    cfg = DirectorConfig(**overrides)
+    cfg = DirectorConfig(**{"talk": "lots", **overrides})  # most tests exercise every trigger
     director = Director(cfg, sampler, inbox, brain, Voice(), stage, clock=clock)
     director.seen = thumb(0)  # as if the model already looked at a dark screen
     return director, clock, sampler, inbox, brain, stage
@@ -293,3 +293,46 @@ def test_prompt_keeps_private_screens_off_the_stream():
     from backseat.config import Persona
     p = system_prompt(Persona())
     assert "API-key pages" in p and "never mention it" in p
+
+
+def test_chat_level_ignores_screen_changes_and_silence():
+    director, clock, sampler, inbox, brain, _ = rig(talk="chat")
+    clock.now += 600
+    sampler.frames.append(frame(clock.now, 250))
+    assert director.trigger() is None
+    inbox.add([ChatMessage("ann", "what should I build?")])
+    assert director.trigger() == "chat"
+
+
+def test_some_level_needs_a_big_change_and_a_long_quiet():
+    director, clock, sampler, _, _, _ = rig(talk="some")
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 20))  # a small change
+    assert director.trigger() is None
+    sampler.frames.append(frame(clock.now, 250))  # a cut to a new screen
+    assert director.trigger() == "scene"
+    director.seen = sampler.frames[-1].thumb
+    clock.now += 100
+    assert director.trigger() is None
+    clock.now += 100
+    assert director.trigger() == "silence"
+
+
+def test_hint_request_skips_the_usual_pauses_and_is_answered_once():
+    director, clock, sampler, _, brain, _ = rig(talk="chat")
+    sampler.frames.append(frame(clock.now))
+    director.request_hint()
+    assert director.trigger() == "hint"  # even right after starting
+    assert step(director)
+    assert brain.moments[0].trigger == "hint" and director.hint_requested is False
+
+
+def test_ocr_event_wakes_her_with_the_event_text():
+    from types import SimpleNamespace
+    director, clock, sampler, _, brain, _ = rig(talk="chat")
+    director.reader = SimpleNamespace(latest=["VICTORY", "Turn 42"], events=["VICTORY"])
+    clock.now += 10
+    sampler.frames.append(frame(clock.now))
+    assert director.trigger() == "event"
+    step(director)
+    assert brain.moments[0].event == "VICTORY" and director.reader.events == []

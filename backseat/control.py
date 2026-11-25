@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 _PAGE = Path(__file__).parent / "overlay" / "control.html"
 TEST_LINE = "Testing, testing. Can you hear me, chat? <de>Genau.</de> Exactly."
 BRAINS = ("ollama", "openai")
+TALK_LEVELS = ("chat", "some", "lots")
 
 # name -> (speed %, pitch Hz); same values as the comments in config.toml
 PRESETS = {
@@ -103,6 +104,8 @@ class Control:
             web.post("/api/save", self._save),
             web.post("/api/brain", self._set_brain),
             web.post("/api/style", self._set_style),
+            web.post("/api/talk", self._set_talk),
+            web.post("/api/hint", self._hint),
             web.post("/api/openai-key", self._set_key),
         ]
 
@@ -145,6 +148,7 @@ class Control:
             "overlay": bool(self.stage.clients),
             "brain": self.cfg.brain.backend if self.cfg else None,
             "style": self.cfg.persona.style if self.cfg else None,
+            "talk": self.cfg.director.talk if self.cfg else None,
             "openai_key": _masked(os.environ.get("OPENAI_API_KEY")),
             "watching": await self._watching_text(),
             "seen": getattr(self.director, "last_seen", ""),
@@ -225,6 +229,23 @@ class Control:
         save_setting(self.config_path, "persona", "style", style)
         log.info("commentary style is now %s", style)
         return web.json_response({"ok": True, **await self._snapshot()})
+
+    async def _set_talk(self, request: web.Request) -> web.Response:
+        body = await self._json(request)
+        talk = body.get("talk")
+        if talk not in TALK_LEVELS or self.cfg is None:
+            raise web.HTTPBadRequest(text=f"talk must be one of {', '.join(TALK_LEVELS)}")
+        self.cfg.director.talk = talk  # the Director reads it on every tick
+        save_setting(self.config_path, "director", "talk", talk)
+        log.info("she now talks: %s", talk)
+        return web.json_response({"ok": True, **await self._snapshot()})
+
+    async def _hint(self, request: web.Request) -> web.Response:
+        await self._json(request)
+        if self.director is None:
+            raise web.HTTPConflict(text="no director running")
+        self.director.request_hint()
+        return web.json_response({"ok": True})
 
     async def _set_key(self, request: web.Request) -> web.Response:
         body = await self._json(request)

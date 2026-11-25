@@ -50,13 +50,12 @@ def test_translations_are_spoken_in_english():
     assert segments(tagged) == [("de", "Wunderbar!"), ("en", "Wonderful!"), ("de", "Na ja,"), ("en", "maybe not.")]
 
 
-def test_known_phrases_stay_in_the_main_voice_with_respelling():
+def test_respell_mode_never_uses_the_german_voice():
     from backseat.config import Voice
     from backseat.voice import EdgeVoice
     v = EdgeVoice(Voice(german_mode="respell"))
     line = add_translations("Genau, that was close. <de>Nur noch ein Zug</de>, then end turn.")
-    assert v.plan(line) == [("en", "Geh-now, exactly, that was close."), ("de", "Nur noch ein Zug,"),
-                            ("en", "then end turn.")]
+    assert v.plan(line) == [("en", "Geh-now, exactly, that was close. Nur noch ein Zug, then end turn.")]
 
 
 def test_voice_mode_sends_all_german_to_the_german_voice():

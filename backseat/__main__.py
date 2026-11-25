@@ -57,8 +57,11 @@ async def main_async(cfg, config_path: str) -> None:
     loop = asyncio.get_running_loop()
     hotkey.start(cfg.server.mute_hotkey,
                  lambda: loop.create_task(stage.set_muted(not stage.muted)), loop)
+    hotkey.start(cfg.server.hint_hotkey, director.request_hint, loop, "ask her for a strategy hint")
+    log.info("she talks: %s (chat, some or lots; change it on the control page)", cfg.director.talk)
     tasks = [sampler.run(), director.run()]
     if reader:
+        reader.watch_for(cfg.director.event_words)
         tasks.append(reader.watch(sampler, cfg.vision.ocr_change))
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
