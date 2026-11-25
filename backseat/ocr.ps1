@@ -22,10 +22,12 @@ function Await($operation, [Type]$resultType) {
 
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 if ($null -eq $engine) { [Console]::Out.WriteLine('{"error":"no OCR language installed"}'); exit 1 }
-[Console]::Out.WriteLine('{"ready":true}')
+[Console]::Out.WriteLine((ConvertTo-Json -Compress @{ ready = $true; language = $engine.RecognizerLanguage.LanguageTag;
+    max_dimension = [Windows.Media.Ocr.OcrEngine]::MaxImageDimension }))
 [Console]::Out.Flush()
 
 while ($null -ne ($path = [Console]::In.ReadLine())) {
+    $stream = $null; $bitmap = $null
     try {
         $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
         $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
@@ -33,10 +35,16 @@ while ($null -ne ($path = [Console]::In.ReadLine())) {
         $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
         $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
         $lines = @($result.Lines | ForEach-Object { $_.Text })
-        $stream.Dispose()
-        [Console]::Out.WriteLine((ConvertTo-Json -Compress @{ lines = $lines }))
+        # One box per recognised word, so the caller can show what was read and what was missed.
+        $boxes = @($result.Lines | ForEach-Object { $_.Words } | ForEach-Object {
+            $r = $_.BoundingRect; ,@([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height) })
+        [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 4 @{ lines = $lines; boxes = $boxes }))
     } catch {
         [Console]::Out.WriteLine((ConvertTo-Json -Compress @{ error = $_.Exception.Message }))
+    } finally {
+        # Release the file right away; a held file makes the next write fail with "Invalid argument".
+        if ($bitmap) { $bitmap.Dispose() }
+        if ($stream) { $stream.Dispose() }
     }
     [Console]::Out.Flush()
 }

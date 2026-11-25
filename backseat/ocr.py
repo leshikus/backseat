@@ -16,10 +16,19 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 log = logging.getLogger(__name__)
 _SCRIPT = Path(__file__).with_name("ocr.ps1")
+
+
+def shorten(text: str, limit: int = 300) -> str:
+    """Cut long OCR text for the log, and say so: the full text is in logs/ocr-latest.txt."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind(" ", 0, limit)
+    cut = cut if cut > limit // 2 else limit
+    return f"{text[:cut]} … [cut: {len(text) - cut:,} more characters, full text in logs/ocr-latest.txt]"
 
 
 def _gray(image: Image.Image) -> Image.Image:
@@ -43,6 +52,7 @@ class ScreenReader:
         self.broken = sys.platform != "win32"
         self._lock = asyncio.Lock()
         self.latest: list[str] = []  # text from the most recent read, used by the Director
+        self.latest_boxes: list[tuple[int, int, int, int]] = []  # x, y, width, height of each word read
 
     async def start(self) -> bool:
         if self.broken:
@@ -60,16 +70,19 @@ class ScreenReader:
             self.broken = True
             await self.close()
             return False
-        log.info("screen text reading (Windows OCR) is on")
+        log.info("screen text reading (Windows OCR, %s) is on; see logs/ocr-latest.png for what it reads",
+                 hello.get("language", "?"))
         return True
 
     async def read(self, image: Image.Image | None) -> list[str]:
         if self.broken or self.proc is None or image is None:
             return []
         async with self._lock:
-            # A fresh file per read: Windows can keep the previous one open for a moment.
+            # A new file name for every read: Windows keeps a read file locked for a while, so
+            # rewriting the same name fails with "Invalid argument". Old files are removed when free.
             self.count += 1
-            path = self.folder / f"frame-{self.count % 4}.jpg"
+            path = self.folder / f"frame-{self.count}.jpg"
+            self._clean_old(keep=path)
             try:
                 self.folder.mkdir(exist_ok=True)
                 await asyncio.to_thread(image.convert("RGB").save, path, "JPEG", quality=90)
@@ -89,9 +102,30 @@ class ScreenReader:
         if "error" in reply:
             log.warning("OCR could not read this frame: %s", reply["error"])
             return []
+        self.latest_boxes = [tuple(b) for b in reply.get("boxes", []) if isinstance(b, list) and len(b) == 4]
         lines = ("".join(c for c in str(line) if unicodedata.category(c)[0] != "C").strip()
                  for line in reply.get("lines", []))
         return [line for line in lines if line]
+
+    def _clean_old(self, keep: Path) -> None:
+        for old in self.folder.glob("frame-*.jpg"):
+            if old != keep:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass  # still locked; removed on a later read or when Backseat stops
+
+    def save_report(self, image: Image.Image, lines: list[str], folder: Path = Path("logs")) -> None:
+        """Write logs/ocr-latest.png (the screen with a green box on every word read) and the full text."""
+        folder.mkdir(exist_ok=True)
+        marked = image.convert("RGB").copy()
+        draw = ImageDraw.Draw(marked)
+        for x, y, w, h in self.latest_boxes:
+            draw.rectangle((x - 1, y - 1, x + w + 1, y + h + 1), outline=(0, 230, 90), width=2)
+        marked.save(folder / "ocr-latest.png")
+        words = sum(len(line.split()) for line in lines)
+        (folder / "ocr-latest.txt").write_text(
+            f"{words} words in {len(lines)} lines\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
 
     async def watch(self, sampler, change: float = 0.01, interval: float = 1.0) -> None:
         """Read the screen whenever it has changed enough since the last read, and keep the result.
@@ -111,8 +145,10 @@ class ScreenReader:
             lines = await self.read(image)
             new = [line for line in lines if line not in set(self.latest)]
             self.latest = lines
+            await asyncio.to_thread(self.save_report, image, lines)
             if new:  # log only what appeared since the last read, so scrolling text doesn't flood the log
-                log.info("[ocr] new text: %s", " | ".join(new)[:400])
+                log.info("[ocr] %d words in %d lines; new: %s", sum(len(l.split()) for l in lines), len(lines),
+                         shorten(" | ".join(new)))
 
     async def close(self) -> None:
         if self.proc and self.proc.returncode is None:

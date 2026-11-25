@@ -64,3 +64,36 @@ def test_director_uses_the_latest_ocr_without_waiting():
     inbox.add([ChatMessage("ann", "hi")])
     step(director)
     assert brain.moments[0].screen_text == ["LAP 2/3"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR only")
+def test_same_file_can_be_read_again_and_boxes_cover_words(tmp_path):
+    image = Image.new("RGB", (900, 200), "white")
+    try:
+        font = ImageFont.truetype("arial.ttf", 64)
+    except OSError:
+        pytest.skip("no Arial font")
+    ImageDraw.Draw(image).text((30, 60), "HELLO CHAT", fill="black", font=font)
+
+    async def go():
+        reader = ScreenReader()
+        assert await reader.start()
+        try:
+            results = [await reader.read(image) for _ in range(6)]  # back to back, like a busy screen
+            reader.save_report(image, results[-1], tmp_path)
+            return results, reader.latest_boxes
+        finally:
+            await reader.close()
+
+    results, boxes = asyncio.run(go())
+    assert all(any("HELLO" in l.upper() for l in r) for r in results), results
+    assert len(boxes) == 2 and all(w > 50 and h > 20 for _, _, w, h in boxes)
+    assert (tmp_path / "ocr-latest.png").exists()
+    assert (tmp_path / "ocr-latest.txt").read_text(encoding="utf-8").startswith("2 words in 1 lines")
+
+
+def test_long_log_text_is_cut_and_marked():
+    from backseat.ocr import shorten
+    assert shorten("short text") == "short text"
+    cut = shorten("word " * 200)
+    assert len(cut) < 400 and "[cut: " in cut and "more characters, full text in logs/ocr-latest.txt]" in cut
