@@ -2,6 +2,8 @@
 
 An AI co-commentator for game streams. It watches the game, reads YouTube live chat, and decides on its own when to speak. Nobody has to prompt it. Voice, captions and an optional animated face come out through one OBS browser source.
 
+Design, status and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## How it works
 
 ```
