@@ -44,7 +44,7 @@ class Brain:
 @dataclass
 class Voice:
     backend: str = "edge"
-    voice: str = "en-US-AriaNeural"
+    voice: str = "en-US-AvaMultilingualNeural"
     rate: str = "+8%"
     sovits_url: str = "http://127.0.0.1:9880"
     sovits_ref_audio: str = ""
@@ -57,9 +57,9 @@ class Voice:
 class Director:
     tick: float = 0.5
     min_gap: float = 5.0
-    max_silence: float = 25.0
+    max_silence: float = 30.0
     min_decision_interval: float = 6.0
-    change_threshold: float = 0.05
+    change_threshold: float = 0.08
     max_calls_per_hour: int = 360
     blocked_words: list[str] = field(default_factory=list)
 

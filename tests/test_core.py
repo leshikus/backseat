@@ -1,6 +1,8 @@
 import asyncio
 import json
 
+from PIL import Image
+
 from kibitz.brain import Decision, Moment, parse_decision, user_text
 from kibitz.chat import ChatMessage, Inbox, parse_actions
 from kibitz.config import Director as DirectorConfig
@@ -51,37 +53,59 @@ class Stage:
         self.lines.append(text)
 
 
+def thumb(shade):
+    return Image.new("RGB", (64, 36), (shade, shade, shade))
+
+
+def frame(ts, shade=0):
+    return Frame(ts, b"jpg", thumb(shade))
+
+
 def rig(decision=Decision(True, "Nice jump!", "happy"), **overrides):
     clock, sampler, inbox = Clock(), Sampler(), Inbox()
     brain, stage = Brain(decision), Stage()
     cfg = DirectorConfig(**overrides)
-    return Director(cfg, sampler, inbox, brain, Voice(), stage, clock=clock), clock, sampler, inbox, brain, stage
-
-
-def frame(ts, change=0.0):
-    return Frame(ts, b"jpg", change)
+    director = Director(cfg, sampler, inbox, brain, Voice(), stage, clock=clock)
+    director.seen = thumb(0)  # as if the model already looked at a dark screen
+    return director, clock, sampler, inbox, brain, stage
 
 
 def step(director):
     return asyncio.run(director.step())
 
 
-def test_quiet_scene_does_not_call_model():
+def test_first_frame_is_always_looked_at():
+    director, clock, sampler, _, brain, _ = rig()
+    director.seen = None
+    clock.now += 10
+    sampler.frames.append(frame(clock.now))
+    assert director.trigger() == "scene"
+
+
+def test_unchanged_screen_does_not_call_model():
     director, clock, sampler, _, brain, _ = rig()
     clock.now += 10
-    sampler.frames.append(frame(clock.now, 0.001))
+    sampler.frames.append(frame(clock.now, 5))
     assert director.trigger() is None
     assert not step(director)
     assert brain.moments == []
 
 
-def test_scene_change_speaks_without_any_user_input():
+def test_big_change_speaks_without_any_user_input():
     director, clock, sampler, _, brain, stage = rig()
     clock.now += 10
-    sampler.frames.append(frame(clock.now, 0.3))
+    sampler.frames.append(frame(clock.now, 200))
     assert step(director)
     assert stage.lines == ["Nice jump!"]
     assert brain.moments[0].trigger == "scene"
+
+
+def test_gradual_drift_adds_up_against_last_seen_frame():
+    director, clock, sampler, _, _, _ = rig(change_threshold=0.08)
+    for i, shade in enumerate((8, 16, 24)):  # each step is small, the total is not
+        clock.now += 10
+        sampler.frames.append(frame(clock.now, shade))
+    assert director.trigger() == "scene"
 
 
 def test_chat_triggers_and_is_consumed():
@@ -95,9 +119,9 @@ def test_chat_triggers_and_is_consumed():
     assert len(inbox) == 0
 
 
-def test_silence_breaks_after_max_silence():
+def test_looks_again_after_max_silence():
     director, clock, sampler, _, brain, _ = rig()
-    clock.now += 26
+    clock.now += 31
     sampler.frames.append(frame(clock.now))
     assert director.trigger() == "silence"
     assert step(director)
@@ -105,20 +129,20 @@ def test_silence_breaks_after_max_silence():
 
 
 def test_declining_on_silence_waits_a_full_period_again():
-    director, clock, sampler, _, brain, _ = rig(decision=Decision(False))
-    clock.now += 26
+    director, clock, sampler, _, _, _ = rig(decision=Decision(False))
+    clock.now += 31
     sampler.frames.append(frame(clock.now))
     assert not step(director)
     clock.now += 10
     assert director.trigger() is None
-    clock.now += 16
+    clock.now += 21
     assert director.trigger() == "silence"
 
 
 def test_min_gap_holds_her_back_after_speaking():
     director, clock, sampler, inbox, _, _ = rig(min_gap=5, min_decision_interval=0)
     clock.now += 10
-    sampler.frames.append(frame(clock.now, 0.3))
+    sampler.frames.append(frame(clock.now, 200))
     assert step(director)
     clock.now += 1
     inbox.add([ChatMessage("ann", "hi")])
@@ -143,7 +167,7 @@ def test_blocked_line_is_never_spoken():
     director, clock, sampler, _, _, stage = rig(
         decision=Decision(True, "you are a Badword", "annoyed"), blocked_words=["badword"])
     clock.now += 10
-    sampler.frames.append(frame(clock.now, 0.3))
+    sampler.frames.append(frame(clock.now, 200))
     assert not step(director)
     assert stage.lines == []
 
@@ -171,7 +195,7 @@ def test_parse_decision_tolerates_garbage():
 
 def test_pick_is_spread_and_ends_on_newest():
     frames = [frame(i) for i in range(10)]
-    assert [f.ts for f in pick(frames, 3)] == [0, 4, 9] or [f.ts for f in pick(frames, 3)] == [0, 5, 9]
+    assert [f.ts for f in pick(frames, 3)] in ([0, 4, 9], [0, 5, 9])
     assert pick(frames[:2], 3) == frames[:2]
 
 

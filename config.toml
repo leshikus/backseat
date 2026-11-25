@@ -5,7 +5,7 @@
 
 [persona]
 name = "Kibi"
-language = "English"
+language = "English, now and then slipping in a short German phrase (like 'Wunderbar!' or 'Na ja')"
 description = "A quick-witted, warm gamer girl who teases the player a little and loves the viewers."
 
 [vision]
@@ -38,7 +38,7 @@ frames_per_decision = 3
 # "edge" is free neural TTS over the network. "sovits" is a local anime-style voice
 # (needs a GPT-SoVITS api_v2 server and a reference clip). "none" shows captions only.
 backend = "edge"
-voice = "en-US-AriaNeural"
+voice = "en-US-AvaMultilingualNeural"   # multilingual, so German phrases are pronounced properly
 rate = "+8%"
 sovits_url = "http://127.0.0.1:9880"
 sovits_ref_audio = ""         # path to a 3-10 s clip of the target voice, as seen by the server
@@ -49,9 +49,11 @@ sovits_text_lang = "en"
 [director]
 tick = 0.5
 min_gap = 5.0                 # minimum silence between lines
-max_silence = 25.0            # speak up after this long even if nothing happened
+max_silence = 30.0            # look at the game at least this often, even if nothing changed
 min_decision_interval = 6.0   # minimum seconds between model calls
-change_threshold = 0.05       # 0..1 frame difference that counts as "something happened"
+# How far the picture must drift from the last frame the model saw before it looks again (0..1).
+# Measured: 10% darker = 0.03, camera flip = 0.08-0.15, cut to a loading screen = 0.25.
+change_threshold = 0.08
 max_calls_per_hour = 360      # hard spending cap
 blocked_words = []            # lines containing any of these are never spoken
 

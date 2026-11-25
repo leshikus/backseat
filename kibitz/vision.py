@@ -22,7 +22,7 @@ _THUMB = (64, 36)
 class Frame:
     ts: float
     jpeg: bytes
-    change: float  # 0..1 difference from the previous sample
+    thumb: Image.Image  # 64x36 copy used to measure how much the picture changed
 
 
 class ScreenSource:
@@ -73,14 +73,10 @@ class Sampler:
         self.width = width
         self.interval = interval
         self.frames: deque[Frame] = deque(maxlen=keep)
-        self._thumb: Image.Image | None = None
 
     def _sample(self) -> Frame:
         image = self.source.grab()
-        thumb = image.resize(_THUMB)
-        change = difference(thumb, self._thumb) if self._thumb is not None else 0.0
-        self._thumb = thumb
-        return Frame(time.monotonic(), encode(image, self.width), change)
+        return Frame(time.monotonic(), encode(image, self.width), image.resize(_THUMB))
 
     def since(self, ts: float) -> list[Frame]:
         return [f for f in self.frames if f.ts > ts]

@@ -3,6 +3,7 @@ import asyncio
 import json
 
 from aiohttp import web
+from PIL import Image
 
 from kibitz.brain import Decision, Moment, OllamaBrain, OpenAIBrain
 from kibitz.chat import ChatMessage
@@ -11,7 +12,7 @@ from kibitz.vision import Frame
 from kibitz.voice import SoVitsVoice
 
 ANSWER = json.dumps({"speak": True, "text": "Nice!", "emotion": "happy"})
-MOMENT = Moment([Frame(1.0, b"jpg", 0.2)], [ChatMessage("ann", "hi")], [], "chat")
+MOMENT = Moment([Frame(1.0, b"jpg", Image.new("RGB", (64, 36)))], [ChatMessage("ann", "hi")], [], "chat")
 
 
 async def serve(path, handler):

@@ -10,7 +10,7 @@ from .brain import BrainFatal, BrainTransient, Moment
 from .chat import Inbox
 from .config import Director as DirectorConfig
 from .safety import speech_allowed
-from .vision import pick
+from .vision import difference, pick
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +32,7 @@ class Director:
         self.last_quiet_check = now
         self.calls: deque[float] = deque()
         self.recent: deque[str] = deque(maxlen=8)
+        self.seen = None  # thumbnail of the newest frame the model has looked at
 
     def trigger(self) -> str | None:
         """Why the model should be consulted right now, or None."""
@@ -46,8 +47,10 @@ class Director:
             return None
         if len(self.inbox):
             return "chat"
-        window = self.sampler.since(self.last_decision)
-        if any(f.change >= self.cfg.change_threshold for f in window):
+        latest = self.sampler.latest()
+        if latest is not None and (
+            self.seen is None or difference(latest.thumb, self.seen) >= self.cfg.change_threshold
+        ):
             return "scene"
         if now - max(self.last_spoke, self.last_quiet_check) >= self.cfg.max_silence:
             return "silence"
@@ -62,6 +65,7 @@ class Director:
         if latest is None:
             return False
         frames = pick(self.sampler.since(self.last_decision), self.frames_per_decision) or [latest]
+        self.seen = latest.thumb
         now = self.clock()
         self.last_decision = now
         self.last_quiet_check = now

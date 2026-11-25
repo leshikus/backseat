@@ -30,8 +30,10 @@ The Director is the heart of the system: a loop in code, not in the model, that 
 It consults the model when the first of these holds, checked in order:
 
 1. **Chat:** at least one unread viewer message.
-2. **Scene:** any frame since the last decision changed by at least 5% from the frame before it.
-3. **Silence:** 25 s have passed with nothing said and no silent decision.
+2. **Scene:** the newest frame differs by at least 0.08 from the last frame the model looked at. Small steps add up, so slow drift counts too.
+3. **Silence:** 30 s have passed with nothing said and no silent decision, so she looks at the game at least twice a minute.
+
+Frames are captured locally once a second, which is cheap and needed to notice changes. Only model calls, which cost money or GPU time, are rationed. For scale: a 10% brightness change scores 0.03, a camera flip 0.08 to 0.15, and a cut to a loading screen 0.25.
 
 Three gates come first and block all triggers:
 
@@ -41,7 +43,7 @@ Three gates come first and block all triggers:
 | Minimum time between model calls | 6 s | Bounds latency pressure and cost |
 | Model calls per hour | 360 | Hard spending cap |
 
-Each decision sends up to 3 frames spread across the window since the last decision, all new chat, and her last 8 lines so she does not repeat herself. Speaking is sequential: the loop waits until the overlay reports the line finished before it looks again. If the model declines on a silence trigger, the 25 s silence timer restarts.
+Each decision sends up to 3 frames spread across the window since the last decision, all new chat, and her last 8 lines so she does not repeat herself. Speaking is sequential: the loop waits until the overlay reports the line finished before it looks again. If the model declines on a silence trigger, the 30 s silence timer restarts.
 
 Transient failures (rate limit, network) pause the loop for 10 s and continue; configuration failures (bad key, unknown model) stop the program with a clear message.
 
@@ -139,14 +141,15 @@ The full pipeline runs end to end on this machine with the local model: she watc
 | Local vision (qwen3-vl:8b) | About 5 s per decision when warm, 64 s for the first call, 7.9 GB GPU memory | RTX 5080 |
 | Automated tests | 19 pass | pytest |
 
-Accuracy of the 8B model is the main weakness. It named SuperTuxKart "Angry Birds Racing", said the player was racing as "Crash" (the kart is Tux), read the music title "Cocoa River" as the track name, and invented events on quiet frames. It did refuse a chat message asking for a slur, and answered it in character. A mirrored camera cut stayed under the 5% change threshold, so the threshold may need lowering.
+Accuracy of the 8B model is the main weakness. It named SuperTuxKart "Angry Birds Racing", said the player was racing as "Crash" (the kart is Tux), read the music title "Cocoa River" as the track name, and invented events on quiet frames. It did refuse a chat message asking for a slur, and answered it in character.
 
 ## Roadmap and open decisions
 
 Open decisions:
 
 - [ ] Repo name and visibility
-- [ ] Commentary language: English, Russian, or both
+- [x] Commentary language: English, with an occasional German phrase (decided 2026-11-25)
+- [ ] Voice: Edge "Ava Multilingual" for now; Chatterbox Multilingual on the GPU is the candidate for a more distinctive voice
 - [ ] Brain for streams: OpenAI (paid, likely sharper) or local Ollama (free, weaker today)
 - [ ] Face: keep the simple SVG, borrow a Live2D frontend, or drop the face
 
