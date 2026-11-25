@@ -138,9 +138,11 @@ class Sampler:
         self.width = width
         self.interval = interval
         self.frames: deque[Frame] = deque(maxlen=keep)
+        self.latest_full: Image.Image | None = None  # newest frame at full size, for reading text
 
     def _sample(self) -> Frame:
         image = self.source.grab()
+        self.latest_full = image
         return Frame(time.monotonic(), encode(image, self.width), image.resize(_THUMB))
 
     def since(self, ts: float) -> list[Frame]:

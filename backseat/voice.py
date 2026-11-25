@@ -9,6 +9,23 @@ from .config import Voice
 from .lang import plain, segments
 
 
+# (requested Hz, measured change of median pitch in Hz)
+_AVA_RESPONSE = [(-10, -14), (0, 0), (22, 42), (35, 53)]
+_TANJA_RESPONSE = [(-10, -14), (0, 0), (26, 35), (35, 46), (41, 53)]
+
+
+def _interpolate(points: list[tuple[float, float]], x: float) -> float:
+    """Piecewise-linear through the points, extended along the end slopes."""
+    pts = sorted(points)
+    if x <= pts[0][0]:
+        (x0, y0), (x1, y1) = pts[0], pts[1]
+    elif x >= pts[-1][0]:
+        (x0, y0), (x1, y1) = pts[-2], pts[-1]
+    else:
+        (x0, y0), (x1, y1) = next((a, b) for a, b in zip(pts, pts[1:]) if a[0] <= x <= b[0])
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+
 class EdgeVoice:
     """Microsoft voices. German phrases go to a separate request with a native German voice,
     because the free service ignores language markup and English voices mispronounce German."""
@@ -19,19 +36,30 @@ class EdgeVoice:
         self.rate = cfg.rate
         self.pitch = cfg.pitch
 
-    async def _one(self, text: str, voice: str) -> bytes:
+    async def _one(self, text: str, voice: str, pitch: str | None = None) -> bytes:
         import edge_tts
 
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, voice, rate=self.rate, pitch=self.pitch).stream():
+        async for chunk in edge_tts.Communicate(text, voice, rate=self.rate, pitch=pitch or self.pitch).stream():
             if chunk["type"] == "audio":
                 audio.extend(chunk["data"])
         return bytes(audio)
 
+    def german_pitch(self) -> str:
+        """Pitch to send for the German voice so it lands at the same height as the main voice.
+
+        The service shifts pitch non-linearly and differently per voice, so this uses measured
+        response curves (requested shift -> change in median pitch, measured 2026-11-25 for
+        Ava and Tanja, whose unshifted pitch is the same, about 203 Hz)."""
+        hz = int(self.pitch.rstrip("Hz") or 0)
+        target = _interpolate(_AVA_RESPONSE, hz)
+        return f"{round(_interpolate([(b, a) for a, b in _TANJA_RESPONSE], target)):+d}Hz"
+
     async def synthesize(self, text: str) -> bytes | None:
         parts = segments(text)
         clips = await asyncio.gather(*(
-            self._one(chunk, self.german_voice if lang == "de" else self.voice) for lang, chunk in parts
+            self._one(chunk, self.german_voice, self.german_pitch()) if lang == "de" else self._one(chunk, self.voice)
+            for lang, chunk in parts
         ))
         # Every Edge voice returns the same MP3 format, so the frames join into one playable clip.
         return b"".join(clips)

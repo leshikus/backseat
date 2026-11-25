@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from pathlib import Path
@@ -41,7 +42,11 @@ class Stage:
         await web.TCPSite(runner, self.host, self.port).start()
 
     async def _index(self, request: web.Request) -> web.FileResponse:
-        return web.FileResponse(_OVERLAY)
+        return web.FileResponse(_OVERLAY, headers={"Cache-Control": "no-store"})
+
+    @staticmethod
+    def overlay_version() -> str:
+        return hashlib.sha1(_OVERLAY.read_bytes()).hexdigest()[:12]
 
     async def _audio(self, request: web.Request) -> web.Response:
         data = self.audio.get(request.match_info["id"])
@@ -66,6 +71,8 @@ class Stage:
         self.clients.add(ws)
         self._warned = False
         log.info("overlay connected")
+        # A page built from an older overlay file reloads itself, so OBS never runs stale code.
+        await ws.send_json({"type": "hello", "version": self.overlay_version()})
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT and msg.data.startswith("done:"):

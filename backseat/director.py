@@ -18,8 +18,9 @@ log = logging.getLogger(__name__)
 
 class Director:
     def __init__(self, cfg: DirectorConfig, sampler, inbox: Inbox, brain, voice, stage,
-                 frames_per_decision: int = 3, clock=time.monotonic):
+                 frames_per_decision: int = 3, clock=time.monotonic, reader=None):
         self.cfg = cfg
+        self.reader = reader  # optional OCR of the newest full-size frame
         self.sampler = sampler
         self.inbox = inbox
         self.brain = brain
@@ -35,6 +36,7 @@ class Director:
         self.recent: deque[str] = deque(maxlen=8)
         self.seen = None  # thumbnail of the newest frame the model has looked at
         self.last_seen = ""  # the model's latest one-sentence description of the screen
+        self.last_screen_text: list[str] = []
 
     def trigger(self) -> str | None:
         """Why the model should be consulted right now, or None."""
@@ -75,7 +77,12 @@ class Director:
         self.last_quiet_check = now
         self.calls.append(now)
         chat = self.inbox.drain()
-        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger))
+        screen_text: list[str] = []
+        if self.reader is not None:
+            screen_text = await self.reader.read(getattr(self.sampler, "latest_full", None))
+            self.last_screen_text = screen_text
+            log.info("[%s] screen text: %s", trigger, " | ".join(screen_text)[:400] if screen_text else "(none found)")
+        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text))
         if decision.seen:
             self.last_seen = decision.seen
             log.info("[%s] sees: %s", trigger, decision.seen)

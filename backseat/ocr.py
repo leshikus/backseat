@@ -1,0 +1,72 @@
+"""Text on screen, read with the OCR engine built into Windows.
+
+The engine is reached through Windows PowerShell (ocr.ps1), because App Control policies
+such as Smart App Control can block the Python bindings for it. One PowerShell process stays
+running; each request costs a fraction of a second.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+log = logging.getLogger(__name__)
+_SCRIPT = Path(__file__).with_name("ocr.ps1")
+
+
+class ScreenReader:
+    def __init__(self, timeout: float = 3.0):
+        self.timeout = timeout
+        self.proc: asyncio.subprocess.Process | None = None
+        self.image_path = Path(tempfile.gettempdir()) / "backseat-ocr.jpg"
+        self.broken = sys.platform != "win32"
+        self._lock = asyncio.Lock()
+
+    async def start(self) -> bool:
+        if self.broken:
+            return False
+        try:
+            self.proc = await asyncio.create_subprocess_exec(
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(_SCRIPT),
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
+            hello = json.loads(await asyncio.wait_for(self.proc.stdout.readline(), 15))
+            if not hello.get("ready"):
+                raise RuntimeError(hello.get("error", "OCR did not start"))
+        except (OSError, RuntimeError, ValueError, TimeoutError) as exc:
+            log.warning("screen text reading (OCR) is off: %s", exc)
+            self.broken = True
+            await self.close()
+            return False
+        log.info("screen text reading (Windows OCR) is on")
+        return True
+
+    async def read(self, image: Image.Image | None) -> list[str]:
+        if self.broken or self.proc is None or image is None:
+            return []
+        async with self._lock:
+            try:
+                await asyncio.to_thread(image.save, self.image_path, "JPEG", quality=90)
+                self.proc.stdin.write((str(self.image_path) + "\n").encode("utf-8"))
+                await self.proc.stdin.drain()
+                reply = json.loads(await asyncio.wait_for(self.proc.stdout.readline(), self.timeout))
+            except (OSError, ValueError, TimeoutError, ConnectionError) as exc:
+                log.warning("OCR failed, turning it off: %r", exc)
+                self.broken = True
+                await self.close()
+                return []
+        if "error" in reply:
+            log.warning("OCR could not read this frame: %s", reply["error"])
+            return []
+        return [line for line in reply.get("lines", []) if line.strip()]
+
+    async def close(self) -> None:
+        if self.proc and self.proc.returncode is None:
+            self.proc.kill()
+            await self.proc.wait()
+        self.proc = None

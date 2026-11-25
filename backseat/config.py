@@ -22,6 +22,7 @@ class Vision:
     obs_port: int = 4455
     width: int = 768
     interval: float = 1.0
+    ocr: bool = True  # read text on screen with Windows OCR; logged and passed to the model
 
 
 @dataclass

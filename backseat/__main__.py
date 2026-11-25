@@ -13,6 +13,7 @@ from .brain import BrainFatal, make_brain
 from .chat import Inbox, YouTubeChat
 from .control import Control
 from .director import Director
+from .ocr import ScreenReader
 from .server import Stage
 from .vision import Sampler, make_source
 from .voice import make_voice
@@ -43,8 +44,11 @@ async def main_async(cfg, config_path: str) -> None:
     log.info("watching %s", await asyncio.to_thread(source.describe))
     sampler = Sampler(source, cfg.vision.width, cfg.vision.interval)
     inbox = Inbox()
+    reader = ScreenReader() if cfg.vision.ocr else None
+    if reader and not await reader.start():
+        reader = None
     director = Director(cfg.director, sampler, inbox, brain, voice, stage,
-                        cfg.brain.frames_per_decision)
+                        cfg.brain.frames_per_decision, reader=reader)
     stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes()
     await stage.start()
     log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
@@ -52,7 +56,11 @@ async def main_async(cfg, config_path: str) -> None:
     tasks = [sampler.run(), director.run()]
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
-    await asyncio.gather(*tasks)
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        if reader:
+            await reader.close()
 
 
 def main() -> int:

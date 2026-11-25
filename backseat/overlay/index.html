@@ -198,11 +198,15 @@ async function perform(line, ws) {
   if (ws.readyState === WebSocket.OPEN) ws.send("done:" + line.id);
 }
 
-let replaced = false;
+let replaced = false, pageVersion = null;
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = event => {
     const line = JSON.parse(event.data);
+    if (line.type === "hello") {
+      if (pageVersion && pageVersion !== line.version) location.reload();
+      pageVersion = line.version;
+    }
     if (line.type === "say") enqueue(line, ws);
     if (line.type === "replaced") {
       replaced = true;
