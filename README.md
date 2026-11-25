@@ -25,6 +25,8 @@ $env:OPENAI_API_KEY = "..."
 
 Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.
 
+Start it with `.venvScriptspython -m backseat` (add `--brain ollama` to run locally without an API key). Voice speed, pitch, presets and a mute switch are at `http://127.0.0.1:8765/control`; open that in a normal browser, not in OBS.
+
 In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
 ## Options

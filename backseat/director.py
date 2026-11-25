@@ -59,6 +59,8 @@ class Director:
 
     async def step(self) -> bool:
         """One pass of the loop. Returns True if a line was spoken."""
+        if getattr(self.stage, "muted", False):
+            return False  # muted from the control page: no model calls, no speech
         trigger = self.trigger()
         if trigger is None:
             return False

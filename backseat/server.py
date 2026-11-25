@@ -20,6 +20,9 @@ class Stage:
         self.audio: dict[str, bytes] = {}
         self.pending: dict[str, asyncio.Event] = {}
         self._warned = False
+        self.muted = False  # set from the control page; she stays silent while true
+        self.extra_routes: list = []
+        self._speaking = asyncio.Lock()  # one line at a time, even with test lines
 
     @property
     def url(self) -> str:
@@ -31,6 +34,7 @@ class Stage:
             web.get("/", self._index),
             web.get("/ws", self._ws),
             web.get("/audio/{id}", self._audio),
+            *self.extra_routes,
         ])
         runner = web.AppRunner(app)
         await runner.setup()
@@ -72,8 +76,14 @@ class Stage:
             self.clients.discard(ws)
         return ws
 
-    async def say(self, text: str, emotion: str, audio: bytes | None) -> None:
+    async def say(self, text: str, emotion: str, audio: bytes | None, force: bool = False) -> None:
         """Perform one line and return once the overlay has finished it."""
+        if self.muted and not force:
+            return
+        async with self._speaking:
+            await self._perform(text, emotion, audio)
+
+    async def _perform(self, text: str, emotion: str, audio: bytes | None) -> None:
         estimate = max(2.0, len(text) / 14)
         if not self.clients:
             if not self._warned:

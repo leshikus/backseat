@@ -187,6 +187,16 @@ def test_repeated_and_grown_lines_are_caught():
     assert not repeats("Whoa, that boss fight came out of nowhere!", old)
 
 
+def test_muted_director_does_not_call_the_model():
+    director, clock, sampler, inbox, brain, _ = rig()
+    director.stage.muted = True
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 200))
+    inbox.add([ChatMessage("ann", "hi")])
+    assert not step(director)
+    assert brain.moments == []
+
+
 def test_director_drops_a_repeat():
     director, clock, sampler, _, _, stage = rig()
     director.recent.append("Nice jump!")
