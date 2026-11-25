@@ -167,9 +167,16 @@ async function playAudio(url) {
   source.buffer = buffer;
   source.connect(analyser);
   analyser.connect(audioContext.destination);
+  current = source;
   await new Promise(resolve => { source.onended = resolve; source.start(); });
+  current = null;
   analyser = null;
 }
+
+// Lines play strictly one after another: a line that arrives early waits for the previous one.
+let current = null, queue = Promise.resolve();
+function enqueue(line, ws) { queue = queue.then(() => replaced ? null : perform(line, ws)).catch(() => {}); }
+function stopAll() { if (current) { try { current.stop(); } catch {} current = null; } }
 
 async function perform(line, ws) {
   expression = EXPRESSIONS[line.emotion] || EXPRESSIONS.neutral;
@@ -196,9 +203,10 @@ function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = event => {
     const line = JSON.parse(event.data);
-    if (line.type === "say") perform(line, ws);
+    if (line.type === "say") enqueue(line, ws);
     if (line.type === "replaced") {
       replaced = true;
+      stopAll();
       face.style.display = "none";
       caption.textContent = "Another overlay window took over. You can close this one.";
       caption.classList.add("on");
