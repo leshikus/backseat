@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+desktop = ["miniaudio>=1.59", "numpy>=1.26"]  # the transparent desktop face window
 
 [build-system]
 requires = ["setuptools>=68"]

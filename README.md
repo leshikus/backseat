@@ -29,6 +29,18 @@ Start it with `.venvScriptspython -m backseat` (add `--brain ollama` to run loca
 
 In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
+### Kibi on your desktop
+
+A browser window can't be see-through, so for a floating face outside OBS there is a separate window that draws her itself, with a truly transparent background, always on top:
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[desktop]"
+.venv\Scripts\python -m backseat.desktop          # while Backseat is running
+.venv\Scripts\python -m backseat.desktop --scale .6 --click-through
+```
+
+Drag her by the face; right-click her to close. `--click-through` lets the mouse pass through her entirely, like AIRI's overlay window. It counts as an overlay, and only the newest overlay plays, so use either this or the OBS Browser source, not both. To show her on stream this way, capture the display in OBS.
+
 ## Options
 
 | Part | Setting | Choices |
