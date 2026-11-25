@@ -48,3 +48,26 @@ def test_existing_translation_is_not_doubled():
 def test_translations_are_spoken_in_english():
     tagged = add_translations("Wunderbar! Na ja, maybe not.")
     assert segments(tagged) == [("de", "Wunderbar!"), ("en", "Wonderful!"), ("de", "Na ja,"), ("en", "maybe not.")]
+
+
+def test_known_phrases_stay_in_the_main_voice_with_respelling():
+    from backseat.config import Voice
+    from backseat.voice import EdgeVoice
+    v = EdgeVoice(Voice(german_mode="respell"))
+    line = add_translations("Genau, that was close. <de>Nur noch ein Zug</de>, then end turn.")
+    assert v.plan(line) == [("en", "Geh-now, exactly, that was close."), ("de", "Nur noch ein Zug,"),
+                            ("en", "then end turn.")]
+
+
+def test_voice_mode_sends_all_german_to_the_german_voice():
+    from backseat.config import Voice
+    from backseat.voice import EdgeVoice
+    v = EdgeVoice(Voice(german_mode="voice"))
+    assert v.plan("Genau. Nice.") == [("de", "Genau."), ("en", "Exactly. Nice.")] or \
+        v.plan(add_translations("Genau. Nice.")) == [("de", "Genau."), ("en", "Exactly. Nice.")]
+
+
+def test_respelling_keeps_punctuation_and_skips_unknown_phrases():
+    from backseat.lang import respell
+    assert respell("Echt jetzt?") == "Ekht yetst?"
+    assert respell("Kartoffelsalat!") is None

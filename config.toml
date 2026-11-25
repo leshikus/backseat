@@ -51,7 +51,8 @@ voice = "en-US-AvaMultilingualNeural"   # multilingual, so German phrases are pr
 #   anime    rate "+14%"  pitch "+35Hz"
 rate = "+14%"
 pitch = "+35Hz"
-german_voice = "de-DE-TanjaNeural"      # speaks the German phrases; Ava's own German sounds English
+german_voice = "de-DE-TanjaNeural"      # speaks German phrases the main voice has no spelling for
+german_mode = "respell"                 # "respell": known phrases in the main voice, same pitch; "voice": all German by german_voice
 sovits_url = "http://127.0.0.1:9880"
 sovits_ref_audio = ""         # path to a 3-10 s clip of the target voice, as seen by the server
 sovits_ref_text = ""          # exact transcript of that clip

@@ -48,8 +48,56 @@ GERMAN: dict[str, str | None] = {
     "gemütlich": "nice and cozy",
 }
 
+# How an English voice spells each phrase so it comes out sounding German. Used for the voice only;
+# subtitles always show the real German.
+RESPELL: dict[str, str] = {
+    "na ja": "Nah yah",
+    "mensch": "Mensh",
+    "oh mein gott": "Oh mine gott",
+    "oh nein": "Oh nine",
+    "zack": "Tsahk",
+    "doch": "Dokh",
+    "wunderbar": "Voonderbar",
+    "genau": "Geh-now",
+    "ach so": "Akh zo",
+    "alles klar": "Ah-less klahr",
+    "ach du meine güte": "Akh doo mine-eh gew-teh",
+    "jawohl": "Yah-vohl",
+    "schade": "Shah-deh",
+    "los geht's": "Lohs gayts",
+    "los geht’s": "Lohs gayts",
+    "auf geht's": "Owf gayts",
+    "auf geht’s": "Owf gayts",
+    "na und": "Nah oont",
+    "krass": "Krahss",
+    "echt jetzt": "Ekht yetst",
+    "na klar": "Nah klahr",
+    "ja klar": "Yah klahr",
+    "tschüss": "Chewss",
+    "danke schön": "Dahn-keh shern",
+    "danke": "Dahn-keh",
+    "bitte": "Bit-teh",
+    "sehr gut": "Zair goot",
+    "gut gemacht": "Goot geh-makht",
+    "nicht schlecht": "Nisht shlekht",
+    "ach nee": "Akh nay",
+    "um gottes willen": "Oom gottes villen",
+    "ausgezeichnet": "Ows-geh-tsykh-net",
+    "hervorragend": "Hair-for-rah-gent",
+    "gemütlich": "Geh-mewt-likh",
+}
+
 DE_TAG = re.compile(r"<de>(.*?)</de>", re.I | re.S)
 _PUNCT = ",.!?…"
+
+
+def respell(phrase: str) -> str | None:
+    """The English-voice spelling of a known German phrase, keeping its punctuation; None if unknown."""
+    core = phrase.strip().rstrip(_PUNCT + " ")
+    sounds = RESPELL.get(core.casefold())
+    if sounds is None:
+        return None
+    return sounds + phrase.strip()[len(core):]
 _PHRASE = re.compile(
     r"(?<!\w)(?:" + "|".join(re.escape(p) for p in sorted(GERMAN, key=len, reverse=True)) + r")(?!\w)[!?.,…]*",
     re.I,

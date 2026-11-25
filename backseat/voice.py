@@ -6,7 +6,7 @@ import asyncio
 import aiohttp
 
 from .config import Voice
-from .lang import plain, segments
+from .lang import plain, respell, segments
 
 
 # (requested Hz, measured change of median pitch in Hz)
@@ -33,6 +33,7 @@ class EdgeVoice:
     def __init__(self, cfg: Voice):
         self.voice = cfg.voice
         self.german_voice = cfg.german_voice
+        self.german_mode = cfg.german_mode
         self.rate = cfg.rate
         self.pitch = cfg.pitch
 
@@ -55,8 +56,25 @@ class EdgeVoice:
         target = _interpolate(_AVA_RESPONSE, hz)
         return f"{round(_interpolate([(b, a) for a, b in _TANJA_RESPONSE], target)):+d}Hz"
 
+    def plan(self, text: str) -> list[tuple[str, str]]:
+        """Which voice says what. With german_mode = "respell", known phrases are spelled the way an
+        English voice says them correctly ("Genau" -> "Geh-now") and stay inside the main voice's
+        sentence, so pitch and intonation match. A separate German voice would give every short
+        phrase its own intonation: measured -2.9 to +4.2 semitones away from Ava."""
+        parts: list[tuple[str, str]] = []
+        for lang, chunk in segments(text):
+            if lang == "de" and self.german_mode == "respell":
+                spoken = respell(chunk)
+                if spoken is not None:
+                    lang, chunk = "en", spoken
+            if parts and parts[-1][0] == lang:
+                parts[-1] = (lang, f"{parts[-1][1]} {chunk}")
+            else:
+                parts.append((lang, chunk))
+        return parts
+
     async def synthesize(self, text: str) -> bytes | None:
-        parts = segments(text)
+        parts = self.plan(text)
         clips = await asyncio.gather(*(
             self._one(chunk, self.german_voice, self.german_pitch()) if lang == "de" else self._one(chunk, self.voice)
             for lang, chunk in parts
