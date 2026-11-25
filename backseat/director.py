@@ -9,7 +9,7 @@ from collections import deque
 from .brain import BrainFatal, BrainTransient, Moment
 from .chat import Inbox
 from .config import Director as DirectorConfig
-from .safety import speech_allowed
+from .safety import repeats, speech_allowed, spoken
 from .vision import difference, pick
 
 log = logging.getLogger(__name__)
@@ -74,6 +74,10 @@ class Director:
         decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger))
         if not decision.speak:
             log.info("[%s] stayed quiet", trigger)
+            return False
+        decision.text = spoken(decision.text)
+        if repeats(decision.text, list(self.recent)):
+            log.info("[%s] dropped a repeat: %s", trigger, decision.text)
             return False
         if not speech_allowed(decision.text, self.cfg.blocked_words):
             log.warning("[%s] line blocked by filter: %r", trigger, decision.text)

@@ -37,7 +37,7 @@ class Brain:
     openai_model: str = "gpt-5.6-sol"
     effort: str = "low"
     ollama_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "qwen3-vl:8b"
+    ollama_model: str = "qwen3-vl:8b-instruct"
     frames_per_decision: int = 3
 
 

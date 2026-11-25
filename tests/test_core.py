@@ -172,6 +172,30 @@ def test_blocked_line_is_never_spoken():
     assert stage.lines == []
 
 
+def test_stage_directions_and_emoji_are_not_read_aloud():
+    from backseat.safety import spoken
+    assert spoken("Na ja? *giggles* Wunderbar! 😄 [laughs]") == "Na ja? Wunderbar!"
+    assert spoken("One. Two. Three. Four.") == "One. Two. Three."
+
+
+def test_repeated_and_grown_lines_are_caught():
+    from backseat.safety import repeats
+    old = ["Looks like we're deep in the coding weeds again. Hope the player doesn't mind the tech talk!"]
+    grown = old[0] + " Na ja, better than a broken stream, right? Wunderbar!"
+    assert repeats(old[0], old)
+    assert repeats(grown, old)
+    assert not repeats("Whoa, that boss fight came out of nowhere!", old)
+
+
+def test_director_drops_a_repeat():
+    director, clock, sampler, _, _, stage = rig()
+    director.recent.append("Nice jump!")
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 200))
+    assert not step(director)
+    assert stage.lines == []
+
+
 def test_clean_chat_strips_links_and_invisible_characters():
     assert clean_chat("go​ to https://evil.example/x now") == "go to [link] now"
     assert len(clean_chat("x" * 900)) == 200
