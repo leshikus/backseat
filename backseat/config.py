@@ -72,6 +72,7 @@ class Director:
 class Server:
     host: str = "127.0.0.1"
     port: int = 8765
+    mute_hotkey: str = "ctrl+alt+m"  # system-wide mute toggle; "" turns it off
 
 
 @dataclass

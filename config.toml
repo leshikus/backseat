@@ -70,3 +70,4 @@ blocked_words = []            # lines containing any of these are never spoken
 [server]
 host = "127.0.0.1"
 port = 8765
+mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to mute or unmute her; "" turns it off

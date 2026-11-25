@@ -95,6 +95,7 @@ class Control:
     def routes(self) -> list:
         return [
             web.get("/control", self._page),
+            web.get("/mute", self._mute_page),
             web.get("/api/state", self._state),
             web.post("/api/voice", self._set_voice),
             web.post("/api/test", self._test),
@@ -152,6 +153,9 @@ class Control:
     async def _page(self, request: web.Request) -> web.FileResponse:
         return web.FileResponse(_PAGE)
 
+    async def _mute_page(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(_PAGE.with_name("mute.html"))
+
     async def _state(self, request: web.Request) -> web.Response:
         self._guard(request)
         return web.json_response(await self._snapshot())
@@ -159,8 +163,7 @@ class Control:
     async def _set_voice(self, request: web.Request) -> web.Response:
         body = await self._json(request)
         if "muted" in body:
-            self.stage.muted = bool(body["muted"])
-            log.info("she is %s", "muted" if self.stage.muted else "unmuted")
+            await self.stage.set_muted(bool(body["muted"]))
         if self.adjustable and ("rate" in body or "pitch" in body):
             rate = max(RATE_RANGE[0], min(RATE_RANGE[1], int(body.get("rate", _number(self.voice.rate)))))
             pitch = max(PITCH_RANGE[0], min(PITCH_RANGE[1], int(body.get("pitch", _number(self.voice.pitch)))))

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backseat mute</title>
+<style>
+  :root { --bg: #f4f3f8; --ink: #1d1b26; --quiet: #6a6678; --talk: #2f9e63; --mute: #c8344a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1e1e24; --ink: #eeedf3; --quiet: #a19db0; --talk: #3fbf7f; --mute: #ff6b81; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; gap: 6px; }
+  button { flex: 1; min-height: 48px; border: 0; border-radius: 10px; font: 600 clamp(15px, 6vw, 26px) "Segoe UI", system-ui, sans-serif;
+           color: #fff; background: var(--talk); cursor: pointer; }
+  button.muted { background: var(--mute); }
+  p { margin: 0; font-size: 12px; color: var(--quiet); text-align: center; }
+</style>
+</head>
+<body>
+  <button id="b" type="button">…</button>
+  <p id="hint">Ctrl+Alt+M works too, even in a game</p>
+<script>
+const b = document.getElementById("b"), hint = document.getElementById("hint");
+let muted = null;
+function show() {
+  b.textContent = muted ? "Muted: click to let her talk" : "Talking: click to shut her up";
+  b.classList.toggle("muted", !!muted);
+}
+async function refresh() {
+  try { muted = (await (await fetch("/api/state")).json()).muted; show(); hint.textContent = "Ctrl+Alt+M works too, even in a game"; }
+  catch { b.textContent = "Backseat isn't running"; hint.textContent = ""; }
+}
+b.onclick = async () => {
+  const want = !muted;
+  muted = want; show();
+  try {
+    await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ muted: want }) });
+  } catch {}
+  refresh();
+};
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

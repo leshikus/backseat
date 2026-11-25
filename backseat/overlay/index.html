@@ -174,9 +174,19 @@ async function playAudio(url) {
 }
 
 // Lines play strictly one after another: a line that arrives early waits for the previous one.
-let current = null, queue = Promise.resolve();
-function enqueue(line, ws) { queue = queue.then(() => replaced ? null : perform(line, ws)).catch(() => {}); }
+let current = null, queue = Promise.resolve(), generation = 0;
+function enqueue(line, ws) {
+  const mine = generation;  // lines queued before a "stop" are dropped, not played later
+  queue = queue.then(() => (replaced || mine !== generation) ? null : perform(line, ws)).catch(() => {});
+}
 function stopAll() { if (current) { try { current.stop(); } catch {} current = null; } }
+function shutUp() {
+  generation++;
+  stopAll();
+  fakeTalk = false;
+  caption.classList.remove("on");
+  expression = EXPRESSIONS.neutral;
+}
 
 async function perform(line, ws) {
   expression = EXPRESSIONS[line.emotion] || EXPRESSIONS.neutral;
@@ -208,6 +218,7 @@ function connect() {
       pageVersion = line.version;
     }
     if (line.type === "say") enqueue(line, ws);
+    if (line.type === "stop") shutUp();
     if (line.type === "replaced") {
       replaced = true;
       stopAll();

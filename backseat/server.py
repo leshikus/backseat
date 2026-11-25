@@ -83,6 +83,19 @@ class Stage:
             self.clients.discard(ws)
         return ws
 
+    async def set_muted(self, muted: bool) -> None:
+        """Mute or unmute. Muting also cuts off the line she is saying right now."""
+        self.muted = muted
+        log.info("she is %s", "muted" if muted else "unmuted")
+        if muted:
+            for ws in list(self.clients):
+                try:
+                    await ws.send_json({"type": "stop"})
+                except ConnectionError:
+                    pass
+            for event in list(self.pending.values()):
+                event.set()  # the line in progress counts as finished
+
     async def say(self, text: str, emotion: str, audio: bytes | None, force: bool = False,
                   look: str | None = None) -> None:
         """Perform one line and return once the overlay has finished it. look="chat" turns her eyes to chat."""

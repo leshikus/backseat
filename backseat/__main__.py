@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import config as config_module
+from . import hotkey
 from .brain import BrainFatal, make_brain
 from .chat import Inbox, YouTubeChat
 from .control import Control
@@ -52,7 +53,10 @@ async def main_async(cfg, config_path: str) -> None:
     stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes()
     await stage.start()
     log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
-    log.info("controls for you: %scontrol", stage.url)
+    log.info("controls for you: %scontrol   mute button for an OBS dock: %smute", stage.url, stage.url)
+    loop = asyncio.get_running_loop()
+    hotkey.start(cfg.server.mute_hotkey,
+                 lambda: loop.create_task(stage.set_muted(not stage.muted)), loop)
     tasks = [sampler.run(), director.run()]
     if reader:
         tasks.append(reader.watch(sampler, cfg.vision.ocr_change))
