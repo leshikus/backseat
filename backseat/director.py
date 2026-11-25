@@ -79,11 +79,9 @@ class Director:
         self.last_quiet_check = now
         self.calls.append(now)
         chat = self.inbox.drain()
-        screen_text: list[str] = []
-        if self.reader is not None:
-            screen_text = await self.reader.read(getattr(self.sampler, "latest_full", None))
-            self.last_screen_text = screen_text
-            log.info("[%s] screen text: %s", trigger, " | ".join(screen_text)[:400] if screen_text else "(none found)")
+        # The OCR watcher reads the screen on its own whenever the text area changes; use its latest result.
+        screen_text: list[str] = list(self.reader.latest) if self.reader is not None else []
+        self.last_screen_text = screen_text
         decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text))
         if decision.seen:
             self.last_seen = decision.seen

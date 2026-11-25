@@ -20,6 +20,7 @@ obs_port = 4455
 width = 768                   # frames are downscaled to this width before leaving the machine
 interval = 1.0                # seconds between samples
 ocr = true                    # read on-screen text with Windows OCR (Windows only); logged and given to the model
+ocr_change = 0.01             # re-read the text when this share of pixels (0..1) changed since the last read
 
 [chat]
 # "youtube" reads the public live chat, no API key needed. "none" is game commentary only.

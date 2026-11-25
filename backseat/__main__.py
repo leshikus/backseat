@@ -54,6 +54,8 @@ async def main_async(cfg, config_path: str) -> None:
     log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
     log.info("controls for you: %scontrol", stage.url)
     tasks = [sampler.run(), director.run()]
+    if reader:
+        tasks.append(reader.watch(sampler, cfg.vision.ocr_change))
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
     try:

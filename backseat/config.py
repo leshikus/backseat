@@ -23,6 +23,7 @@ class Vision:
     width: int = 768
     interval: float = 1.0
     ocr: bool = True  # read text on screen with Windows OCR; logged and passed to the model
+    ocr_change: float = 0.01  # re-read when this share of pixels changed since the last read
 
 
 @dataclass
