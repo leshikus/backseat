@@ -23,8 +23,7 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; }
   .row button { flex: 1 1 140px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #mute { width: 100%; padding: 14px; font-size: 17px; font-weight: 600; cursor: pointer; }
-  #mute.on { background: var(--danger); border-color: var(--danger); color: #fff; }
+  #talk-off.active { background: var(--danger); border-color: var(--danger); }
   .row button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   #status { color: var(--quiet); min-height: 1.4em; margin-top: 10px; }
   #status.warn { color: var(--danger); }
@@ -35,8 +34,16 @@
   <h1>Backseat controls</h1>
   <p class="sub">For you only. Don't add this page to OBS.</p>
 
-  <div class="card">
-    <button id="mute" type="button">Mute her</button>
+  <div class="card" id="talkCard">
+    <label>How much she talks <span>Ctrl+Alt+M cycles</span></label>
+    <div class="row" style="margin-bottom:6px">
+      <button id="talk-off" type="button">Off</button>
+      <button id="talk-subtitles" type="button">Subtitles</button>
+      <button id="talk-chat" type="button">Chat</button>
+      <button id="talk-active" type="button">Active</button>
+    </div>
+    <p id="talkNote" class="sub" style="margin:0 0 10px"></p>
+    <div class="row"><button id="hint" type="button" class="primary">Give me a hint now (Ctrl+Alt+H)</button></div>
   </div>
 
   <div class="card">
@@ -52,15 +59,6 @@
     <p id="ocr" class="sub" style="margin:0;max-height:7em;overflow:auto"></p>
   </div>
 
-  <div class="card" id="talkCard">
-    <label>How much she talks</label>
-    <div class="row" style="margin-bottom:10px">
-      <button id="talk-chat" type="button">Chat + events</button>
-      <button id="talk-some" type="button">Some</button>
-      <button id="talk-lots" type="button">Lots</button>
-    </div>
-    <div class="row"><button id="hint" type="button" class="primary">Give me a hint now (Ctrl+Alt+H)</button></div>
-  </div>
 
   <div class="card" id="styleCard">
     <label>What she talks about</label>
@@ -113,8 +111,6 @@ function status(text, warn) { $("status").textContent = text; $("status").classN
 const signed = (n, unit) => (n > 0 ? "+" : "") + n + unit;
 
 function render() {
-  $("mute").textContent = state.muted ? "Muted: click to let her talk" : "Mute her";
-  $("mute").classList.toggle("on", state.muted);
   $("voiceCard").style.display = state.adjustable ? "" : "none";
   $("rate").value = state.rate; $("pitch").value = state.pitch;
   $("rateValue").textContent = signed(state.rate, "%");
@@ -130,16 +126,22 @@ function render() {
   for (const b of ["ollama", "openai"]) $("brain-" + b).classList.toggle("active", state.brain === b);
   $("styleCard").style.display = state.style ? "" : "none";
   $("talkCard").style.display = state.talk ? "" : "none";
-  for (const t of ["chat", "some", "lots"]) $("talk-" + t).classList.toggle("active", state.talk === t);
+  for (const t of LEVELS) $("talk-" + t).classList.toggle("active", state.talk === t);
+  $("talkNote").textContent = TALK_NOTES[state.talk] || "";
   for (const s of ["strategy", "banter"]) $("style-" + s).classList.toggle("active", state.style === s);
   $("keyState").textContent = state.openai_key ? "set (" + state.openai_key + ")" : "not set";
   if (!state.overlay) status("No overlay is open, so test lines won't be heard. Open the overlay in OBS.", true);
 }
 
-const TALK_NOTES = { chat: "She answers chat and reacts to game events; press Ctrl+Alt+H for hints.",
-                     some: "Also big screen changes, and a check-in after 3 quiet minutes.",
-                     lots: "She comments on everything that changes and fills silences." };
-for (const t of ["chat", "some", "lots"]) {
+const LEVELS = ["off", "subtitles", "chat", "active"];
+const TALK_NOTES = {
+  off: "Completely quiet: no voice, no subtitles, no model calls.",
+  subtitles: "Voice off. She still reads chat and answers as silent subtitles; hints come as subtitles too.",
+  chat: "Answers chat aloud, reacts to game events, gives hints on Ctrl+Alt+H.",
+  active: "Also comments on big screen changes and checks in after 3 quiet minutes.",
+  lots: "Comments on every change (set in config.toml).",
+};
+for (const t of LEVELS) {
   $("talk-" + t).onclick = async () => {
     const resp = await fetch("/api/talk", { method: "POST", headers: { "Content-Type": "application/json" },
                                             body: JSON.stringify({ talk: t }) });
@@ -220,10 +222,6 @@ $("preset").onchange = () => {
   if (!value) return;
   $("rate").value = value[0]; $("pitch").value = value[1];
   pushVoice();
-};
-$("mute").onclick = async () => {
-  try { state = await api("/api/voice", { muted: !state.muted }); render(); status(state.muted ? "Muted." : "She can talk again."); }
-  catch (err) { status("Couldn't change mute: " + err.message, true); }
 };
 $("test").onclick = async () => {
   status("Generating the test line...");

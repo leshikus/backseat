@@ -198,7 +198,7 @@ async function perform(line, ws) {
     await playAudio(line.audio);
   } catch (err) {
     analyser = null;
-    fakeTalk = true;
+    fakeTalk = !line.silent;  // silent subtitles: she doesn't move her lips
     await wait(line.estimate * 1000);
     fakeTalk = false;
   }

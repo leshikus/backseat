@@ -229,7 +229,7 @@ async def follow(url: str, state: FaceState, speaker: Speaker, stopped: threadin
             except Exception as exc:
                 log.warning("couldn't play this line: %r", exc)
                 speaker.fake_until = time.monotonic() + length
-        else:
+        elif not line.get("silent"):  # silent subtitles: lips stay still
             speaker.fake_until = time.monotonic() + length
         end = time.monotonic() + length
         while time.monotonic() < end and mine == generation[0] and not stopped.is_set():

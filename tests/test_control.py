@@ -160,9 +160,9 @@ def test_style_switch_updates_the_live_prompt_and_config(tmp_path):
 def test_talk_level_and_hint_from_the_control_page(tmp_path):
     async def body(session, stage, voice, path):
         director = stage.test_director
-        async with session.post(f"{stage.url}api/talk", json={"talk": "some"}) as r:
-            assert (await r.json())["talk"] == "some"
-        assert 'talk = "some"' in path.read_text(encoding="utf-8")
+        async with session.post(f"{stage.url}api/talk", json={"talk": "subtitles"}) as r:
+            assert (await r.json())["talk"] == "subtitles"
+        assert 'talk = "subtitles"' in path.read_text(encoding="utf-8")
         async with session.post(f"{stage.url}api/hint", json={}) as r:
             assert r.status == 200
         assert director.hints == [1]

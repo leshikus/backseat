@@ -97,15 +97,20 @@ class Stage:
                 event.set()  # the line in progress counts as finished
 
     async def say(self, text: str, emotion: str, audio: bytes | None, force: bool = False,
-                  look: str | None = None) -> None:
-        """Perform one line and return once the overlay has finished it. look="chat" turns her eyes to chat."""
-        if self.muted and not force:
+                  look: str | None = None, silent: bool = False) -> None:
+        """Perform one line and return once the overlay has finished it. look="chat" turns her eyes to chat.
+        silent=True shows the line as a subtitle only, with no voice and a closed mouth (used while muted)."""
+        if self.muted and not (force or silent):
             return
+        if silent:
+            audio = None
         async with self._speaking:
-            await self._perform(text, emotion, audio, look)
+            await self._perform(text, emotion, audio, look, silent)
 
-    async def _perform(self, text: str, emotion: str, audio: bytes | None, look: str | None = None) -> None:
-        estimate = max(2.0, len(text) / 14)
+    async def _perform(self, text: str, emotion: str, audio: bytes | None, look: str | None = None,
+                       silent: bool = False) -> None:
+        # Silent subtitles stay up a little longer: viewers read them instead of hearing them.
+        estimate = max(2.0, len(text) / 14) * (1.5 if silent else 1.0)
         if not self.clients:
             if not self._warned:
                 log.warning("no overlay connected, nothing is audible. Open %s", self.url)
@@ -118,7 +123,8 @@ class Stage:
         if audio:
             self.audio[line_id] = audio
         message = {"type": "say", "id": line_id, "text": text, "emotion": emotion,
-                   "audio": f"/audio/{line_id}" if audio else None, "estimate": estimate, "look": look}
+                   "audio": f"/audio/{line_id}" if audio else None, "estimate": estimate, "look": look,
+                   "silent": silent}
         try:
             for ws in list(self.clients):
                 await ws.send_json(message)

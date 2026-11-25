@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 _PAGE = Path(__file__).parent / "overlay" / "control.html"
 TEST_LINE = "Testing, testing. Can you hear me, chat? <de>Genau.</de> Exactly."
 BRAINS = ("ollama", "openai")
-TALK_LEVELS = ("chat", "some", "lots")
+TALK_LEVELS = ("off", "subtitles", "chat", "active", "lots")
 
 # name -> (speed %, pitch Hz); same values as the comments in config.toml
 PRESETS = {
@@ -148,7 +148,7 @@ class Control:
             "overlay": bool(self.stage.clients),
             "brain": self.cfg.brain.backend if self.cfg else None,
             "style": self.cfg.persona.style if self.cfg else None,
-            "talk": self.cfg.director.talk if self.cfg else None,
+            "talk": getattr(self.director, "level", None) or (self.cfg.director.talk if self.cfg else None),
             "openai_key": _masked(os.environ.get("OPENAI_API_KEY")),
             "watching": await self._watching_text(),
             "seen": getattr(self.director, "last_seen", ""),
@@ -169,8 +169,12 @@ class Control:
 
     async def _set_voice(self, request: web.Request) -> web.Response:
         body = await self._json(request)
-        if "muted" in body:
-            await self.stage.set_muted(bool(body["muted"]))
+        if "muted" in body:  # the big mute button: Off, or back to the previous level
+            if self.director is not None and hasattr(self.director, "set_level"):
+                if bool(body["muted"]) != (self.director.level == "off"):
+                    await self.director.toggle_off()
+            else:
+                await self.stage.set_muted(bool(body["muted"]))
         if self.adjustable and ("rate" in body or "pitch" in body):
             rate = max(RATE_RANGE[0], min(RATE_RANGE[1], int(body.get("rate", _number(self.voice.rate)))))
             pitch = max(PITCH_RANGE[0], min(PITCH_RANGE[1], int(body.get("pitch", _number(self.voice.pitch)))))
@@ -235,9 +239,12 @@ class Control:
         talk = body.get("talk")
         if talk not in TALK_LEVELS or self.cfg is None:
             raise web.HTTPBadRequest(text=f"talk must be one of {', '.join(TALK_LEVELS)}")
-        self.cfg.director.talk = talk  # the Director reads it on every tick
+        if self.director is not None and hasattr(self.director, "set_level"):
+            await self.director.set_level(talk)
+            talk = self.director.level
+        else:
+            self.cfg.director.talk = talk
         save_setting(self.config_path, "director", "talk", talk)
-        log.info("she now talks: %s", talk)
         return web.json_response({"ok": True, **await self._snapshot()})
 
     async def _hint(self, request: web.Request) -> web.Response:

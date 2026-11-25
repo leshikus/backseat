@@ -29,6 +29,17 @@ Start it with `.venvScriptspython -m backseat` (add `--brain ollama` to run loca
 
 In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
+### How much she talks
+
+| Level | Voice | What she does |
+|---|---|---|
+| Off | none | Nothing: no voice, no subtitles, no model calls |
+| Subtitles | none | Answers chat (and hint requests) as silent subtitles |
+| Chat (default) | yes | Answers chat, reacts to game events in the screen text, hints on Ctrl+Alt+H |
+| Active | yes | Also big screen changes, and a check-in after 3 quiet minutes |
+
+**Ctrl+Alt+M** cycles Off → Subtitles → Chat → Active from anywhere, even in a game. **Ctrl+Alt+H** asks for a strategy hint. For buttons inside OBS, add `http://127.0.0.1:8765/mute` under **Docks → Custom Browser Docks**. `talk = "lots"` in `config.toml` comments on every change.
+
 ### Kibi on your desktop
 
 A browser window can't be see-through, so for a floating face outside OBS there is a separate window that draws her itself, with a truly transparent background, always on top:

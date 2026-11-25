@@ -60,10 +60,12 @@ sovits_ref_lang = "en"
 sovits_text_lang = "en"
 
 [director]
-# How much she talks on her own:
-#   "chat": answers chat, reacts to game events in the screen text, gives hints on Ctrl+Alt+H
-#   "some": also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
-#   "lots": every visible change, and fills silences after max_silence
+# How much she talks (Ctrl+Alt+M cycles off -> subtitles -> chat -> active):
+#   "off":       nothing at all: no voice, no subtitles, no model calls
+#   "subtitles": voice off; answers chat (and hint requests) as silent subtitles
+#   "chat":      answers chat aloud, reacts to game events in the screen text, hints on Ctrl+Alt+H
+#   "active":    also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
+#   "lots":      every visible change, and fills silences after max_silence
 talk = "chat"
 # Screen text that counts as a game event (whole words, any case)
 event_words = ["victory", "defeat", "defeated", "game over", "you died", "level up", "achievement",
@@ -81,5 +83,5 @@ blocked_words = []            # lines containing any of these are never spoken
 [server]
 host = "127.0.0.1"
 port = 8765
-mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to mute or unmute her; "" turns it off
+mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to cycle off/subtitles/chat/active; "" turns it off
 hint_hotkey = "ctrl+alt+h"     # press anywhere to get her best strategy hint right now

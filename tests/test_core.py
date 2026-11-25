@@ -49,9 +49,11 @@ class Stage:
     def __init__(self):
         self.lines = []
 
-    async def say(self, text, emotion, audio, look=None):
+    async def say(self, text, emotion, audio, look=None, silent=False):
         self.lines.append(text)
         self.looks = getattr(self, "looks", []) + [look]
+        self.silent = getattr(self, "silent", []) + [silent]
+        self.audio = getattr(self, "audio", []) + [audio]
 
 
 def thumb(shade):
@@ -188,14 +190,42 @@ def test_repeated_and_grown_lines_are_caught():
     assert not repeats("Whoa, that boss fight came out of nowhere!", old)
 
 
-def test_muted_director_does_not_call_the_model():
-    director, clock, sampler, inbox, brain, _ = rig()
-    director.stage.muted = True
+def test_off_level_does_not_call_the_model_at_all():
+    director, clock, sampler, inbox, brain, stage = rig(talk="off")
     clock.now += 10
     sampler.frames.append(frame(clock.now, 200))
     inbox.add([ChatMessage("ann", "hi")])
+    director.request_hint()
     assert not step(director)
+    assert brain.moments == [] and stage.lines == []
+
+
+def test_subtitles_level_answers_chat_silently_and_ignores_the_screen():
+    director, clock, sampler, inbox, brain, stage = rig(talk="subtitles")
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 200))
+    assert not step(director)  # a big screen change alone: nothing
     assert brain.moments == []
+    inbox.add([ChatMessage("ann", "hi")])
+    assert step(director)
+    assert stage.silent == [True] and stage.audio == [None]
+
+
+def test_cycle_goes_off_subtitles_chat_active_and_round():
+    director, *_ = rig(talk="off")
+    seen = []
+    for _ in range(5):
+        asyncio.run(director.cycle_level())
+        seen.append(director.level)
+    assert seen == ["subtitles", "chat", "active", "off", "subtitles"]
+
+
+def test_mute_button_returns_to_the_previous_level():
+    director, *_ = rig(talk="active")
+    asyncio.run(director.toggle_off())
+    assert director.level == "off"
+    asyncio.run(director.toggle_off())
+    assert director.level == "active"
 
 
 def test_director_drops_a_repeat():

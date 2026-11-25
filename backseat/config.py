@@ -66,10 +66,8 @@ DEFAULT_EVENT_WORDS = ["victory", "defeat", "defeated", "game over", "you died",
 
 @dataclass
 class Director:
-    # How much she talks on her own:
-    #   "chat": answers chat, reacts to game events in the screen text, gives hints on request
-    #   "some": also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
-    #   "lots": every visible change, and fills silences after max_silence
+    # How much she talks: "off", "subtitles" (silent chat answers), "chat" (default), "active", "lots".
+    # See config.toml for what each level does.
     talk: str = "chat"
     tick: float = 0.5
     min_gap: float = 5.0
@@ -85,7 +83,7 @@ class Director:
 class Server:
     host: str = "127.0.0.1"
     port: int = 8765
-    mute_hotkey: str = "ctrl+alt+m"  # system-wide mute toggle; "" turns it off
+    mute_hotkey: str = "ctrl+alt+m"  # system-wide: cycle off/subtitles/chat/active; "" turns it off
     hint_hotkey: str = "ctrl+alt+h"  # system-wide "give me a strategy hint now"
 
 
