@@ -192,6 +192,19 @@ class ClaudeBrain:
 
 
 class OpenAIBrain:
+    def _log_usage(self, usage) -> None:
+        """Log what each call used, and the running total, so spending can be measured."""
+        if usage is None:
+            return
+        cached = getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", 0) or 0
+        reasoning = getattr(getattr(usage, "output_tokens_details", None), "reasoning_tokens", 0) or 0
+        self.totals = getattr(self, "totals", {"calls": 0, "input": 0, "cached": 0, "output": 0})
+        for key, value in (("calls", 1), ("input", usage.input_tokens), ("cached", cached), ("output", usage.output_tokens)):
+            self.totals[key] += value
+        t = self.totals
+        log.info("[tokens] this call: %d in (%d cached), %d out (%d reasoning) | session: %d calls, %d in, %d out",
+                 usage.input_tokens, cached, usage.output_tokens, reasoning, t["calls"], t["input"], t["output"])
+
     def __init__(self, cfg: BrainConfig, persona: Persona):
         self.cfg = cfg
         self.system = system_prompt(persona)
@@ -210,7 +223,8 @@ class OpenAIBrain:
 
     async def decide(self, moment: Moment) -> Decision:
         content: list[dict] = [
-            {"type": "input_image", "image_url": f"data:image/jpeg;base64,{_b64(f)}"}
+            {"type": "input_image", "image_url": f"data:image/jpeg;base64,{_b64(f)}",
+             "detail": self.cfg.openai_image_detail}
             for f in moment.frames
         ]
         content.append({"type": "input_text", "text": user_text(moment)})
@@ -229,6 +243,7 @@ class OpenAIBrain:
             raise BrainFatal(str(exc)) from exc
         except (openai.RateLimitError, openai.APIStatusError, openai.APIConnectionError) as exc:
             raise BrainTransient(str(exc)) from exc
+        self._log_usage(response.usage)
         if response.status != "completed":
             log.info("no line this round: status=%s", response.status)
             return SILENT

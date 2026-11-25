@@ -38,6 +38,7 @@ class Brain:
     backend: str = "fake"
     model: str = "claude-opus-5-5"
     openai_model: str = "gpt-5.6-sol"
+    openai_image_detail: str = "auto"  # "low" sends each frame as a small fixed-cost image
     effort: str = "low"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3-vl:8b-instruct"
