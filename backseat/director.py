@@ -9,7 +9,7 @@ from collections import deque
 from .brain import BrainFatal, BrainTransient, Moment
 from .chat import Inbox
 from .config import Director as DirectorConfig
-from .lang import plain
+from .lang import add_translations, plain
 from .safety import repeats, speech_allowed, spoken
 from .vision import difference, pick
 
@@ -76,7 +76,7 @@ class Director:
         if not decision.speak:
             log.info("[%s] stayed quiet", trigger)
             return False
-        tagged = spoken(decision.text)  # may hold <de>...</de> marks for the voice
+        tagged = add_translations(spoken(decision.text))  # <de>...</de> marks for the voice
         text = plain(tagged)  # what subtitles, logs and the filters see
         if repeats(text, list(self.recent)):
             log.info("[%s] dropped a repeat: %s", trigger, text)

@@ -1,24 +1,57 @@
-"""Find the German phrases in a line so they can be spoken by a German voice.
+"""German phrases: find them, add a casual English translation, and route them to a German voice.
 
-The model is asked to wrap German in <de>...</de>. Small models forget, so common
-phrases are also recognised from a list. Subtitles get the plain text without tags.
+The model is asked to wrap German in <de>...</de> and to translate it right away for the
+English-speaking viewers ("Genau. Exactly."). Small models forget both, so common phrases
+are also recognised from the list below, and a missing translation is added in code.
+Subtitles get the plain text without tags.
 """
 from __future__ import annotations
 
 import re
 
-DE_TAG = re.compile(r"<de>(.*?)</de>", re.I | re.S)
+# phrase -> casual English translation, or None for pure exclamations that need none.
+# English look-alikes (super, mist, so, toll, prima) are deliberately left out.
+GERMAN: dict[str, str | None] = {
+    "na ja": None,
+    "mensch": None,
+    "oh mein gott": None,
+    "oh nein": None,
+    "zack": None,
+    "doch": None,
+    "wunderbar": "wonderful",
+    "genau": "exactly",
+    "ach so": "oh, I see",
+    "alles klar": "all right",
+    "ach du meine güte": "oh my goodness",
+    "jawohl": "yes indeed",
+    "schade": "too bad",
+    "los geht's": "let's go",
+    "los geht’s": "let's go",
+    "auf geht's": "here we go",
+    "auf geht’s": "here we go",
+    "na und": "so what",
+    "krass": "that's wild",
+    "echt jetzt": "seriously",
+    "na klar": "of course",
+    "ja klar": "sure",
+    "tschüss": "bye",
+    "danke schön": "thank you so much",
+    "danke": "thanks",
+    "bitte": "please",
+    "sehr gut": "very good",
+    "gut gemacht": "well done",
+    "nicht schlecht": "not bad",
+    "ach nee": "oh no way",
+    "um gottes willen": "for heaven's sake",
+    "ausgezeichnet": "excellent",
+    "hervorragend": "outstanding",
+    "gemütlich": "nice and cozy",
+}
 
-# Phrases that are unambiguously German. English look-alikes (super, mist, so, toll, prima) are left out.
-GERMAN_PHRASES = [
-    "na ja", "wunderbar", "genau", "ach so", "alles klar", "ach du meine güte", "oh mein gott",
-    "mensch", "jawohl", "doch", "schade", "los geht's", "los geht’s", "na und",
-    "krass", "echt jetzt", "na klar", "ja klar", "tschüss", "danke schön", "danke", "bitte",
-    "sehr gut", "gut gemacht", "nicht schlecht", "ach nee", "oh nein", "um gottes willen",
-    "ausgezeichnet", "hervorragend", "gemütlich", "zack", "auf geht's", "auf geht’s",
-]
+DE_TAG = re.compile(r"<de>(.*?)</de>", re.I | re.S)
+_PUNCT = ",.!?…"
 _PHRASE = re.compile(
-    r"(?<!\w)(?:" + "|".join(re.escape(p) for p in sorted(GERMAN_PHRASES, key=len, reverse=True)) + r")(?!\w)[!?.,…]*",
+    r"(?<!\w)(?:" + "|".join(re.escape(p) for p in sorted(GERMAN, key=len, reverse=True)) + r")(?!\w)[!?.,…]*",
     re.I,
 )
 
@@ -28,8 +61,42 @@ def plain(text: str) -> str:
     return " ".join(DE_TAG.sub(r"\1", text).split())
 
 
+def _tag_known(text: str) -> str:
+    """Wrap known phrases the model forgot to tag, and pull trailing punctuation into the tags."""
+    out, pos = [], 0
+    for m in DE_TAG.finditer(text):
+        out.append(_PHRASE.sub(lambda p: f"<de>{p.group(0)}</de>", text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_PHRASE.sub(lambda p: f"<de>{p.group(0)}</de>", text[pos:]))
+    return re.sub(r"</de>([,.!?…]+)", r"\1</de>", "".join(out))
+
+
+def add_translations(text: str) -> str:
+    """After each known German phrase, add its English meaning unless the line already has it."""
+    text = _tag_known(text)
+    out, pos = [], 0
+    for m in DE_TAG.finditer(text):
+        out.append(text[pos:m.start()])
+        pos = m.end()
+        inner = m.group(1).strip()
+        meaning = GERMAN.get(inner.rstrip(_PUNCT + " ").casefold())
+        following = text[pos:].lstrip(" " + _PUNCT).casefold()
+        if not meaning or following.startswith(meaning.casefold()):
+            out.append(m.group(0))  # an exclamation, or the model already translated it
+            continue
+        punct = inner[len(inner.rstrip(_PUNCT)):]
+        if not punct:  # "Alles klar chat" -> "Alles klar, all right, chat"
+            punct, inner = ",", inner + ","
+        word = meaning[0].upper() + meaning[1:] if punct[-1] in ".!?…" else meaning
+        out.append(f"<de>{inner}</de> {word}{punct}")
+    out.append(text[pos:])
+    return " ".join("".join(out).split())
+
+
 def segments(text: str) -> list[tuple[str, str]]:
     """Split a line into ("en" | "de", text) parts in speaking order."""
+    text = _tag_known(text)
     parts: list[tuple[str, str]] = []
 
     def add(lang: str, chunk: str) -> None:
@@ -41,28 +108,10 @@ def segments(text: str) -> list[tuple[str, str]]:
         else:
             parts.append((lang, chunk))
 
-    def add_untagged(chunk: str) -> None:
-        pos = 0
-        for m in _PHRASE.finditer(chunk):
-            add("en", chunk[pos:m.start()])
-            add("de", m.group(0))
-            pos = m.end()
-        add("en", chunk[pos:])
-
     pos = 0
     for m in DE_TAG.finditer(text):
-        add_untagged(text[pos:m.start()])
+        add("en", text[pos:m.start()])
         add("de", m.group(1))
         pos = m.end()
-    add_untagged(text[pos:])
-    # Punctuation the model put right after a closing tag belongs to the German part.
-    fixed: list[tuple[str, str]] = []
-    for lang, chunk in parts:
-        if fixed and fixed[-1][0] == "de" and lang == "en" and chunk[:1] in ",.!?…":
-            lead = re.match(r"[,.!?…]+", chunk).group(0)
-            fixed[-1] = ("de", fixed[-1][1] + lead)
-            chunk = chunk[len(lead):].strip()
-            if not chunk:
-                continue
-        fixed.append((lang, chunk))
-    return fixed
+    add("en", text[pos:])
+    return parts
