@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kibitz overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+  #stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px; box-sizing: border-box; }
+  #face { width: min(380px, 70vw); height: auto; flex: 0 1 auto; min-height: 0; transform-origin: 50% 90%; }
+  #caption { max-width: 90%; margin-top: 10px; padding: 10px 18px; border-radius: 14px; background: rgba(20, 16, 34, .86); color: #fff; font-size: 26px; line-height: 1.25; text-align: center; opacity: 0; transition: opacity .2s; }
+  #caption.on { opacity: 1; }
+  #unlock { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border: 0; border-radius: 8px; background: #ffd24a; font-size: 16px; cursor: pointer; display: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="face" viewBox="0 0 400 460" xmlns="http://www.w3.org/2000/svg" aria-label="Commentator face">
+    <path d="M70 215 C60 70 340 70 330 215 L352 410 C300 440 262 400 262 400 L138 400 C138 400 100 440 48 410 Z" fill="#6b4bd8"/>
+    <path d="M168 330 h64 v70 c-10 26 -54 26 -64 0 z" fill="#f3cdb8"/>
+    <path d="M110 440 C120 392 170 384 200 384 C230 384 280 392 290 440 L290 460 L110 460 Z" fill="#2c2748"/>
+    <path d="M100 210 C100 110 300 110 300 210 C300 290 250 352 200 352 C150 352 100 290 100 210 Z" fill="#fde0cf"/>
+    <g id="blush" opacity=".25">
+      <ellipse cx="136" cy="268" rx="20" ry="10" fill="#ff7f9c"/>
+      <ellipse cx="264" cy="268" rx="20" ry="10" fill="#ff7f9c"/>
+    </g>
+    <g id="eyeL" transform-origin="150 232">
+      <ellipse cx="150" cy="232" rx="25" ry="30" fill="#fff"/>
+      <ellipse class="iris" cx="150" cy="235" rx="19" ry="25" fill="#19a39b"/>
+      <ellipse class="iris" cx="150" cy="239" rx="10" ry="14" fill="#123c46"/>
+      <circle class="iris" cx="158" cy="222" r="7" fill="#fff"/>
+      <path d="M122 216 Q150 190 178 216" fill="none" stroke="#2c2748" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <g id="eyeR" transform-origin="250 232">
+      <ellipse cx="250" cy="232" rx="25" ry="30" fill="#fff"/>
+      <ellipse class="iris" cx="250" cy="235" rx="19" ry="25" fill="#19a39b"/>
+      <ellipse class="iris" cx="250" cy="239" rx="10" ry="14" fill="#123c46"/>
+      <circle class="iris" cx="258" cy="222" r="7" fill="#fff"/>
+      <path d="M222 216 Q250 190 278 216" fill="none" stroke="#2c2748" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <path id="browL" d="M126 186 Q150 174 174 184" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round" transform-origin="150 182"/>
+    <path id="browR" d="M226 184 Q250 174 274 186" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round" transform-origin="250 182"/>
+    <path d="M200 280 l-4 9 h7" fill="none" stroke="#dba58d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="mouthLine" d="M180 314 Q200 326 220 314" fill="none" stroke="#a8405a" stroke-width="5" stroke-linecap="round"/>
+    <g id="mouthOpen" visibility="hidden">
+      <ellipse id="mouthHole" cx="200" cy="316" rx="20" ry="8" fill="#7c2440"/>
+      <ellipse id="tongue" cx="200" cy="322" rx="11" ry="4" fill="#f0788f"/>
+    </g>
+    <path d="M92 214 C84 90 316 90 308 214 C296 176 282 156 262 142 C262 170 244 186 226 190 C236 170 232 152 222 142 C206 176 170 192 138 192 C150 180 156 164 154 150 C126 164 106 186 92 214 Z" fill="#7d5cec"/>
+    <path d="M132 118 Q200 86 268 118" fill="none" stroke="#a48cf5" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+  </svg>
+  <div id="caption"></div>
+</div>
+<button id="unlock">Click once to enable sound</button>
+<script>
+const params = new URLSearchParams(location.search);
+const face = document.getElementById("face");
+const caption = document.getElementById("caption");
+const unlock = document.getElementById("unlock");
+if (params.get("face") === "0") face.style.display = "none";
+if (params.get("caption") === "0") caption.style.display = "none";
+
+const $ = id => document.getElementById(id);
+const EXPRESSIONS = {
+  neutral:   { brow: 0,   lift: 0,   mouth: "M180 314 Q200 322 220 314", blush: .25, eye: 1 },
+  happy:     { brow: 0,   lift: -4,  mouth: "M176 310 Q200 334 224 310", blush: .55, eye: .92 },
+  excited:   { brow: 0,   lift: -9,  mouth: "M172 308 Q200 340 228 308", blush: .75, eye: 1.08 },
+  surprised: { brow: 0,   lift: -14, mouth: "M190 316 Q200 322 210 316", blush: .35, eye: 1.14 },
+  sad:       { brow: -14, lift: -2,  mouth: "M180 322 Q200 308 220 322", blush: .15, eye: .86 },
+  annoyed:   { brow: 15,  lift: 5,   mouth: "M182 318 Q200 314 218 318", blush: .2,  eye: .72 },
+  thinking:  { brow: 6,   lift: -5,  mouth: "M186 318 Q200 316 214 312", blush: .2,  eye: .88 },
+};
+let expression = EXPRESSIONS.neutral;
+let blink = 1, nextBlink = performance.now() + 2500, open = 0;
+let analyser = null, fakeTalk = false;
+const samples = new Uint8Array(1024);
+
+function loudness() {
+  if (analyser) {
+    analyser.getByteTimeDomainData(samples);
+    let sum = 0;
+    for (const s of samples) { const v = (s - 128) / 128; sum += v * v; }
+    return Math.min(1, Math.sqrt(sum / samples.length) * 5);
+  }
+  return fakeTalk ? .35 + .35 * Math.sin(performance.now() / 70) : 0;
+}
+
+function animate(now) {
+  if (now > nextBlink) { blink = 0; nextBlink = now + 2200 + Math.random() * 3500; }
+  blink = Math.min(1, blink + .16);
+  open += (loudness() - open) * .45;
+  const eyeY = expression.eye * (blink < 1 ? Math.max(.08, blink) : 1);
+  for (const id of ["eyeL", "eyeR"]) $(id).setAttribute("transform", `translate(0 ${232 * (1 - eyeY)}) scale(1 ${eyeY})`);
+  $("browL").setAttribute("transform", `translate(0 ${expression.lift}) rotate(${expression.brow} 150 182)`);
+  $("browR").setAttribute("transform", `translate(0 ${expression.lift}) rotate(${-expression.brow} 250 182)`);
+  $("blush").setAttribute("opacity", expression.blush);
+  const talking = open > .06;
+  $("mouthLine").setAttribute("visibility", talking ? "hidden" : "visible");
+  $("mouthLine").setAttribute("d", expression.mouth);
+  $("mouthOpen").setAttribute("visibility", talking ? "visible" : "hidden");
+  $("mouthHole").setAttribute("ry", 5 + open * 19);
+  $("mouthHole").setAttribute("rx", 19 - open * 4);
+  $("tongue").setAttribute("cy", 318 + open * 13);
+  const bob = Math.sin(now / 900) * 1.5 + open * 2.5;
+  face.style.transform = `translateY(${bob}px) rotate(${Math.sin(now / 1700) * .8}deg)`;
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+const audioContext = new AudioContext();
+unlock.onclick = () => audioContext.resume().then(() => unlock.style.display = "none");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function playAudio(url) {
+  if (audioContext.state !== "running") await Promise.race([audioContext.resume(), wait(300)]);
+  if (audioContext.state !== "running") { unlock.style.display = "block"; throw new Error("audio locked"); }
+  const buffer = await audioContext.decodeAudioData(await (await fetch(url)).arrayBuffer());
+  const source = audioContext.createBufferSource();
+  analyser = audioContext.createAnalyser();
+  analyser.fftSize = 1024;
+  source.buffer = buffer;
+  source.connect(analyser);
+  analyser.connect(audioContext.destination);
+  await new Promise(resolve => { source.onended = resolve; source.start(); });
+  analyser = null;
+}
+
+async function perform(line, ws) {
+  expression = EXPRESSIONS[line.emotion] || EXPRESSIONS.neutral;
+  caption.textContent = line.text;
+  caption.classList.add("on");
+  try {
+    if (!line.audio) throw new Error("captions only");
+    await playAudio(line.audio);
+  } catch (err) {
+    analyser = null;
+    fakeTalk = true;
+    await wait(line.estimate * 1000);
+    fakeTalk = false;
+  }
+  caption.classList.remove("on");
+  setTimeout(() => { if (!caption.classList.contains("on")) expression = EXPRESSIONS.neutral; }, 1200);
+  if (ws.readyState === WebSocket.OPEN) ws.send("done:" + line.id);
+}
+
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onmessage = event => { const line = JSON.parse(event.data); if (line.type === "say") perform(line, ws); };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+</script>
+</body>
+</html>

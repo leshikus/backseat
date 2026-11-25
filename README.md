@@ -1,0 +1,61 @@
+# Kibitz (working title)
+
+An AI co-commentator for game streams. It watches the game, reads YouTube live chat, and decides on its own when to speak. Nobody has to prompt it. Voice, captions and an optional animated face come out through one OBS browser source.
+
+## How it works
+
+```
+game picture ──> Sampler (change score) ─┐
+                                         ├─> Director ──> Brain ──> filter ──> Voice ──> overlay (OBS)
+YouTube chat ──> Inbox ──────────────────┘   (when?)      (what?)
+```
+
+The Director is the core of the project. Every half second it asks whether anything warrants a thought: new chat, a visible change on screen, or too long a silence. If so it sends a few frames and the new chat to the model, which may also choose to stay quiet. Pacing and an hourly cap on model calls are enforced in code.
+
+## Setup
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+$env:OPENAI_API_KEY = "..."
+.venv\Scripts\python -m kibitz --video "@yourchannel"
+```
+
+Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.
+
+In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. Open the overlay in only one place, or you will hear each line twice.
+
+## Options
+
+| Part | Setting | Choices |
+|---|---|---|
+| Vision | `vision.source` | `screen` (a whole monitor), `obs` (one OBS source; needs the OBS WebSocket server and `OBS_PASSWORD`) |
+| Chat | `chat.source` | `youtube`, `none` |
+| Brain | `brain.backend` | `openai`, `claude`, `ollama` (local GPU), `fake` |
+| Voice | `voice.backend` | `edge` (free, online), `sovits` (free, local anime voice), `none` |
+
+Prefer `vision.source = "obs"` when streaming. The `screen` mode sends whatever is on that monitor to the model provider, and OBS capture also handles exclusive-fullscreen games.
+
+### Anime voice
+
+Run a [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) server (`python api_v2.py -a 127.0.0.1 -p 9880`), set `voice.backend = "sovits"`, and point `sovits_ref_audio` and `sovits_ref_text` at a short clip and its transcript. The software is free and MIT-licensed, but a voice belongs to whoever recorded it: for a public stream use a clip you have the rights to, not a ripped character voice.
+
+## Why not fork something
+
+Checked November 2026.
+
+| Project | License | Autonomous reaction to the screen | YouTube chat | Verdict |
+|---|---|---|---|---|
+| [AIRI](https://github.com/moeru-ai/airi) | MIT | No, still an open request ([#2060](https://github.com/moeru-ai/airi/issues/2060)) | No | Large TypeScript/Electron app built around user conversation |
+| [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) | MIT (Live2D samples excluded) | Partly: a frontend signal triggers a generic "say something" prompt, not what is on screen | No, Bilibili only | Closest match, but the missing parts are the whole product |
+| [AI-Vtuber](https://github.com/Ikaros-521/AI-Vtuber) | GPL-3.0 | No | Yes, by replying to messages | Forking would bind the project to GPL |
+| [Neuro](https://github.com/kimjammer/Neuro) | MIT | No | No, Twitch only | Inactive since January 2025 |
+| [Persona Engine](https://github.com/fagenorn/handcrafted-persona-engine) | None published | Has screen awareness | No | No license, so it cannot legally be forked |
+
+The missing piece in all of them is the decision loop, which is the core of this project and about 100 lines. Forking would mean inheriting a large app to replace its center, so this is written from scratch and calls existing engines (GPT-SoVITS, Ollama) as services.
+
+## Tests
+
+```powershell
+.venv\Scripts\python -m pytest
+```

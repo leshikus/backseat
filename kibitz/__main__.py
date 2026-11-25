@@ -1,0 +1,60 @@
+"""Entry point: python -m kibitz [--config config.toml] [--video URL]"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+
+from . import config as config_module
+from .brain import BrainFatal, make_brain
+from .chat import Inbox, YouTubeChat
+from .director import Director
+from .server import Stage
+from .vision import Sampler, make_source
+from .voice import make_voice
+
+log = logging.getLogger("kibitz")
+
+
+async def main_async(cfg) -> None:
+    brain = make_brain(cfg.brain, cfg.persona)
+    await brain.check()
+    stage = Stage(cfg.server.host, cfg.server.port)
+    await stage.start()
+    log.info("overlay at %s (add ?face=0 to hide the face)", stage.url)
+
+    sampler = Sampler(make_source(cfg.vision), cfg.vision.width, cfg.vision.interval)
+    inbox = Inbox()
+    director = Director(cfg.director, sampler, inbox, brain, make_voice(cfg.voice), stage,
+                        cfg.brain.frames_per_decision)
+    tasks = [sampler.run(), director.run()]
+    if cfg.chat.source == "youtube":
+        tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
+    await asyncio.gather(*tasks)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="kibitz")
+    parser.add_argument("--config", default="config.toml")
+    parser.add_argument("--video", help="YouTube URL, video id or @handle; turns chat on")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+
+    cfg = config_module.load(args.config)
+    if args.video:
+        cfg.chat.source, cfg.chat.video = "youtube", args.video
+    try:
+        asyncio.run(main_async(cfg))
+    except BrainFatal as exc:
+        log.error("%s", exc)
+        return 1
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

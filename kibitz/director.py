@@ -1,0 +1,96 @@
+"""The autonomy loop: decides when to think and when to talk, with no human input."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import deque
+
+from .brain import BrainFatal, BrainTransient, Moment
+from .chat import Inbox
+from .config import Director as DirectorConfig
+from .safety import speech_allowed
+from .vision import pick
+
+log = logging.getLogger(__name__)
+
+
+class Director:
+    def __init__(self, cfg: DirectorConfig, sampler, inbox: Inbox, brain, voice, stage,
+                 frames_per_decision: int = 3, clock=time.monotonic):
+        self.cfg = cfg
+        self.sampler = sampler
+        self.inbox = inbox
+        self.brain = brain
+        self.voice = voice
+        self.stage = stage
+        self.frames_per_decision = frames_per_decision
+        self.clock = clock
+        now = clock()
+        self.last_spoke = now
+        self.last_decision = now - cfg.min_decision_interval
+        self.last_quiet_check = now
+        self.calls: deque[float] = deque()
+        self.recent: deque[str] = deque(maxlen=8)
+
+    def trigger(self) -> str | None:
+        """Why the model should be consulted right now, or None."""
+        now = self.clock()
+        if now - self.last_spoke < self.cfg.min_gap:
+            return None
+        if now - self.last_decision < self.cfg.min_decision_interval:
+            return None
+        while self.calls and now - self.calls[0] >= 3600:
+            self.calls.popleft()
+        if len(self.calls) >= self.cfg.max_calls_per_hour:
+            return None
+        if len(self.inbox):
+            return "chat"
+        window = self.sampler.since(self.last_decision)
+        if any(f.change >= self.cfg.change_threshold for f in window):
+            return "scene"
+        if now - max(self.last_spoke, self.last_quiet_check) >= self.cfg.max_silence:
+            return "silence"
+        return None
+
+    async def step(self) -> bool:
+        """One pass of the loop. Returns True if a line was spoken."""
+        trigger = self.trigger()
+        if trigger is None:
+            return False
+        latest = self.sampler.latest()
+        if latest is None:
+            return False
+        frames = pick(self.sampler.since(self.last_decision), self.frames_per_decision) or [latest]
+        now = self.clock()
+        self.last_decision = now
+        self.last_quiet_check = now
+        self.calls.append(now)
+        chat = self.inbox.drain()
+        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger))
+        if not decision.speak:
+            log.info("[%s] stayed quiet", trigger)
+            return False
+        if not speech_allowed(decision.text, self.cfg.blocked_words):
+            log.warning("[%s] line blocked by filter: %r", trigger, decision.text)
+            return False
+        log.info("[%s] (%s) %s", trigger, decision.emotion, decision.text)
+        audio = await self.voice.synthesize(decision.text)
+        self.recent.append(decision.text)
+        await self.stage.say(decision.text, decision.emotion, audio)
+        self.last_spoke = self.clock()
+        return True
+
+    async def run(self) -> None:
+        while True:
+            try:
+                await self.step()
+            except BrainFatal:
+                raise
+            except BrainTransient as exc:
+                log.warning("model unavailable, pausing: %s", exc)
+                await asyncio.sleep(10)
+            except Exception:  # e.g. the speech service dropped: skip the line, stay live
+                log.exception("skipping this round")
+                await asyncio.sleep(2)
+            await asyncio.sleep(self.cfg.tick)

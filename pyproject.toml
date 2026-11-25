@@ -1,0 +1,30 @@
+[project]
+name = "kibitz"
+version = "0.1.0"
+description = "Autonomous AI co-commentator for game streams: watches the screen and YouTube chat, and speaks without being prompted."
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.10",
+    "anthropic>=1.0",
+    "edge-tts>=7.0",
+    "mss>=9.0",
+    "obsws-python>=1.7",
+    "openai>=2.0",
+    "pillow>=10.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["kibitz"]
+
+[tool.setuptools.package-data]
+kibitz = ["overlay/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

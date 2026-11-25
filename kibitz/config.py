@@ -1,0 +1,98 @@
+"""Typed configuration loaded from a TOML file."""
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+
+@dataclass
+class Persona:
+    name: str = "Kibi"
+    language: str = "English"
+    description: str = "A quick-witted, warm gamer girl."
+
+
+@dataclass
+class Vision:
+    source: str = "screen"
+    monitor: int = 1
+    obs_source: str = "Game Capture"
+    obs_host: str = "127.0.0.1"
+    obs_port: int = 4455
+    width: int = 768
+    interval: float = 1.0
+
+
+@dataclass
+class Chat:
+    source: str = "none"
+    video: str = ""
+
+
+@dataclass
+class Brain:
+    backend: str = "fake"
+    model: str = "claude-opus-5-5"
+    openai_model: str = "gpt-5.6-sol"
+    effort: str = "low"
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3-vl:8b"
+    frames_per_decision: int = 3
+
+
+@dataclass
+class Voice:
+    backend: str = "edge"
+    voice: str = "en-US-AriaNeural"
+    rate: str = "+8%"
+    sovits_url: str = "http://127.0.0.1:9880"
+    sovits_ref_audio: str = ""
+    sovits_ref_text: str = ""
+    sovits_ref_lang: str = "en"
+    sovits_text_lang: str = "en"
+
+
+@dataclass
+class Director:
+    tick: float = 0.5
+    min_gap: float = 5.0
+    max_silence: float = 25.0
+    min_decision_interval: float = 6.0
+    change_threshold: float = 0.05
+    max_calls_per_hour: int = 360
+    blocked_words: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Server:
+    host: str = "127.0.0.1"
+    port: int = 8765
+
+
+@dataclass
+class Config:
+    persona: Persona = field(default_factory=Persona)
+    vision: Vision = field(default_factory=Vision)
+    chat: Chat = field(default_factory=Chat)
+    brain: Brain = field(default_factory=Brain)
+    voice: Voice = field(default_factory=Voice)
+    director: Director = field(default_factory=Director)
+    server: Server = field(default_factory=Server)
+
+
+def load(path: str | Path) -> Config:
+    with open(path, "rb") as f:
+        raw = tomllib.load(f)
+    cfg = Config()
+    sections = {f.name for f in fields(Config)}
+    for section, values in raw.items():
+        if section not in sections:
+            raise ValueError(f"unknown config section [{section}]")
+        target = getattr(cfg, section)
+        known = {f.name for f in fields(target)}
+        for key, value in values.items():
+            if key not in known:
+                raise ValueError(f"unknown config key {section}.{key}")
+            setattr(target, key, value)
+    return cfg

@@ -1,0 +1,91 @@
+"""Serves the OBS overlay and hands it lines to perform."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+log = logging.getLogger(__name__)
+_OVERLAY = Path(__file__).parent / "overlay" / "index.html"
+
+
+class Stage:
+    def __init__(self, host: str, port: int):
+        self.host = host
+        self.port = port
+        self.clients: set[web.WebSocketResponse] = set()
+        self.audio: dict[str, bytes] = {}
+        self.pending: dict[str, asyncio.Event] = {}
+        self._warned = False
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}/"
+
+    async def start(self) -> None:
+        app = web.Application()
+        app.add_routes([
+            web.get("/", self._index),
+            web.get("/ws", self._ws),
+            web.get("/audio/{id}", self._audio),
+        ])
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, self.host, self.port).start()
+
+    async def _index(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(_OVERLAY)
+
+    async def _audio(self, request: web.Request) -> web.Response:
+        data = self.audio.get(request.match_info["id"])
+        if data is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=data, content_type="audio/mpeg")
+
+    async def _ws(self, request: web.Request) -> web.WebSocketResponse:
+        origin = request.headers.get("Origin")
+        if origin and origin.rstrip("/") != f"http://{request.host}":
+            raise web.HTTPForbidden()  # other websites must not drive the overlay
+        ws = web.WebSocketResponse(heartbeat=20)
+        await ws.prepare(request)
+        self.clients.add(ws)
+        self._warned = False
+        log.info("overlay connected (%d open)", len(self.clients))
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT and msg.data.startswith("done:"):
+                    event = self.pending.get(msg.data[5:])
+                    if event:
+                        event.set()
+        finally:
+            self.clients.discard(ws)
+        return ws
+
+    async def say(self, text: str, emotion: str, audio: bytes | None) -> None:
+        """Perform one line and return once the overlay has finished it."""
+        estimate = max(2.0, len(text) / 14)
+        if not self.clients:
+            if not self._warned:
+                log.warning("no overlay connected, nothing is audible. Open %s", self.url)
+                self._warned = True
+            await asyncio.sleep(estimate)
+            return
+        line_id = uuid.uuid4().hex
+        finished = asyncio.Event()
+        self.pending[line_id] = finished
+        if audio:
+            self.audio[line_id] = audio
+        message = {"type": "say", "id": line_id, "text": text, "emotion": emotion,
+                   "audio": f"/audio/{line_id}" if audio else None, "estimate": estimate}
+        try:
+            for ws in list(self.clients):
+                await ws.send_json(message)
+            await asyncio.wait_for(finished.wait(), estimate * 2 + 10)
+        except TimeoutError:
+            log.warning("overlay never reported the end of a line")
+        finally:
+            self.pending.pop(line_id, None)
+            self.audio.pop(line_id, None)
