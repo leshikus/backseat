@@ -23,22 +23,37 @@
       <ellipse cx="136" cy="268" rx="20" ry="10" fill="#ff7f9c"/>
       <ellipse cx="264" cy="268" rx="20" ry="10" fill="#ff7f9c"/>
     </g>
-    <g id="eyeL" transform-origin="150 232">
+    <defs>
+      <clipPath id="clipL"><ellipse cx="150" cy="232" rx="25" ry="30"/></clipPath>
+      <clipPath id="clipR"><ellipse cx="250" cy="232" rx="25" ry="30"/></clipPath>
+    </defs>
+    <!-- Each eye: an open version that squashes around its own centre, and a closed lash line. -->
+    <g id="openL">
       <ellipse cx="150" cy="232" rx="25" ry="30" fill="#fff"/>
-      <ellipse class="iris" cx="150" cy="235" rx="19" ry="25" fill="#19a39b"/>
-      <ellipse class="iris" cx="150" cy="239" rx="10" ry="14" fill="#123c46"/>
-      <circle class="iris" cx="158" cy="222" r="7" fill="#fff"/>
+      <g clip-path="url(#clipL)">
+        <g id="irisL">
+          <ellipse cx="150" cy="235" rx="19" ry="25" fill="#19a39b"/>
+          <ellipse cx="150" cy="239" rx="10" ry="14" fill="#123c46"/>
+          <circle cx="158" cy="222" r="7" fill="#fff"/>
+        </g>
+      </g>
       <path d="M122 216 Q150 190 178 216" fill="none" stroke="#2c2748" stroke-width="7" stroke-linecap="round"/>
     </g>
-    <g id="eyeR" transform-origin="250 232">
+    <path id="shutL" d="M124 234 Q150 252 176 234" fill="none" stroke="#2c2748" stroke-width="6" stroke-linecap="round" visibility="hidden"/>
+    <g id="openR">
       <ellipse cx="250" cy="232" rx="25" ry="30" fill="#fff"/>
-      <ellipse class="iris" cx="250" cy="235" rx="19" ry="25" fill="#19a39b"/>
-      <ellipse class="iris" cx="250" cy="239" rx="10" ry="14" fill="#123c46"/>
-      <circle class="iris" cx="258" cy="222" r="7" fill="#fff"/>
+      <g clip-path="url(#clipR)">
+        <g id="irisR">
+          <ellipse cx="250" cy="235" rx="19" ry="25" fill="#19a39b"/>
+          <ellipse cx="250" cy="239" rx="10" ry="14" fill="#123c46"/>
+          <circle cx="258" cy="222" r="7" fill="#fff"/>
+        </g>
+      </g>
       <path d="M222 216 Q250 190 278 216" fill="none" stroke="#2c2748" stroke-width="7" stroke-linecap="round"/>
     </g>
-    <path id="browL" d="M126 186 Q150 174 174 184" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round" transform-origin="150 182"/>
-    <path id="browR" d="M226 184 Q250 174 274 186" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round" transform-origin="250 182"/>
+    <path id="shutR" d="M224 234 Q250 252 276 234" fill="none" stroke="#2c2748" stroke-width="6" stroke-linecap="round" visibility="hidden"/>
+    <path id="browL" d="M126 186 Q150 174 174 184" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round"/>
+    <path id="browR" d="M226 184 Q250 174 274 186" fill="none" stroke="#4a33a0" stroke-width="6" stroke-linecap="round"/>
     <path d="M200 280 l-4 9 h7" fill="none" stroke="#dba58d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     <path id="mouthLine" d="M180 314 Q200 326 220 314" fill="none" stroke="#a8405a" stroke-width="5" stroke-linecap="round"/>
     <g id="mouthOpen" visibility="hidden">
@@ -70,7 +85,38 @@ const EXPRESSIONS = {
   thinking:  { brow: 6,   lift: -5,  mouth: "M186 318 Q200 316 214 312", blush: .2,  eye: .88 },
 };
 let expression = EXPRESSIONS.neutral;
-let blink = 1, nextBlink = performance.now() + 2500, open = 0;
+let blinkStart = -1e9, nextBlink = performance.now() + 2500, open = 0;
+// Gaze: -1..1 on each axis. She glances around idly, and toward chat while answering it.
+const CHAT_SIDE = params.get("chat") === "left" ? -1 : 1;
+let gaze = { x: 0, y: 0 }, gazeTarget = { x: 0, y: 0 }, nextGlance = performance.now() + 1500, lookAtChat = false;
+
+function blinkAmount(now) {
+  // Close in 60 ms, stay shut 40 ms, open in 120 ms: returns 1 (open) .. 0 (shut).
+  const t = now - blinkStart;
+  if (t < 60) return 1 - t / 60;
+  if (t < 100) return 0;
+  if (t < 220) return (t - 100) / 120;
+  return 1;
+}
+
+function updateGaze(now) {
+  if (lookAtChat) gazeTarget = { x: CHAT_SIDE * .9, y: .15 };
+  else if (expression === EXPRESSIONS.thinking) gazeTarget = { x: .55, y: -.7 };
+  else if (now > nextGlance) {
+    gazeTarget = Math.random() < .35 ? { x: 0, y: 0 } : { x: (Math.random() - .5) * 1.1, y: (Math.random() - .5) * .7 };
+    nextGlance = now + 1200 + Math.random() * 2600;
+  }
+  gaze.x += (gazeTarget.x - gaze.x) * .3;  // quick, like a real eye movement
+  gaze.y += (gazeTarget.y - gaze.y) * .3;
+}
+
+function drawEye(side, cx, scaleY) {
+  const shut = scaleY < .25;
+  $("open" + side).setAttribute("visibility", shut ? "hidden" : "visible");
+  $("shut" + side).setAttribute("visibility", shut ? "visible" : "hidden");
+  $("open" + side).setAttribute("transform", `translate(${cx} 232) scale(1 ${scaleY}) translate(${-cx} -232)`);
+  $("iris" + side).setAttribute("transform", `translate(${gaze.x * 6} ${gaze.y * 5})`);
+}
 let analyser = null, fakeTalk = false;
 const samples = new Uint8Array(1024);
 
@@ -85,11 +131,12 @@ function loudness() {
 }
 
 function animate(now) {
-  if (now > nextBlink) { blink = 0; nextBlink = now + 2200 + Math.random() * 3500; }
-  blink = Math.min(1, blink + .16);
+  if (now > nextBlink) { blinkStart = now; nextBlink = now + 2200 + Math.random() * 3500; }
   open += (loudness() - open) * .45;
-  const eyeY = expression.eye * (blink < 1 ? Math.max(.08, blink) : 1);
-  for (const id of ["eyeL", "eyeR"]) $(id).setAttribute("transform", `translate(0 ${232 * (1 - eyeY)}) scale(1 ${eyeY})`);
+  updateGaze(now);
+  const eyeY = expression.eye * blinkAmount(now);
+  drawEye("L", 150, eyeY);
+  drawEye("R", 250, eyeY);
   $("browL").setAttribute("transform", `translate(0 ${expression.lift}) rotate(${expression.brow} 150 182)`);
   $("browR").setAttribute("transform", `translate(0 ${expression.lift}) rotate(${-expression.brow} 250 182)`);
   $("blush").setAttribute("opacity", expression.blush);
@@ -126,6 +173,7 @@ async function playAudio(url) {
 
 async function perform(line, ws) {
   expression = EXPRESSIONS[line.emotion] || EXPRESSIONS.neutral;
+  lookAtChat = line.look === "chat";
   caption.textContent = line.text;
   caption.classList.add("on");
   try {
@@ -138,6 +186,7 @@ async function perform(line, ws) {
     fakeTalk = false;
   }
   caption.classList.remove("on");
+  lookAtChat = false;
   setTimeout(() => { if (!caption.classList.contains("on")) expression = EXPRESSIONS.neutral; }, 1200);
   if (ws.readyState === WebSocket.OPEN) ws.send("done:" + line.id);
 }

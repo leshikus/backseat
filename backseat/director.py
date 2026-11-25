@@ -93,7 +93,7 @@ class Director:
         log.info("[%s] (%s) %s", trigger, decision.emotion, text)
         audio = await self.voice.synthesize(tagged)
         self.recent.append(text)
-        await self.stage.say(text, decision.emotion, audio)
+        await self.stage.say(text, decision.emotion, audio, look="chat" if trigger == "chat" else None)
         self.last_spoke = self.clock()
         return True
 

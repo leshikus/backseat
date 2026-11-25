@@ -49,8 +49,9 @@ class Stage:
     def __init__(self):
         self.lines = []
 
-    async def say(self, text, emotion, audio):
+    async def say(self, text, emotion, audio, look=None):
         self.lines.append(text)
+        self.looks = getattr(self, "looks", []) + [look]
 
 
 def thumb(shade):
@@ -251,3 +252,16 @@ def test_parse_youtube_actions():
         {"markChatItemAsDeletedAction": {}},
     ]
     assert parse_actions(actions) == [ChatMessage("ann", "hello 😀"), ChatMessage("bob", "gg", "$5.00")]
+
+
+def test_she_looks_at_chat_only_when_answering_it():
+    director, clock, sampler, inbox, _, stage = rig(min_gap=0, min_decision_interval=0)
+    clock.now += 10
+    sampler.frames.append(frame(clock.now))
+    inbox.add([ChatMessage("ann", "hi")])
+    assert step(director)
+    director.brain.decision = Decision(True, "Whoa, a new area!", "excited")
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 200))
+    assert step(director)
+    assert stage.looks == ["chat", None]

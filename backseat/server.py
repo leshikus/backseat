@@ -76,14 +76,15 @@ class Stage:
             self.clients.discard(ws)
         return ws
 
-    async def say(self, text: str, emotion: str, audio: bytes | None, force: bool = False) -> None:
-        """Perform one line and return once the overlay has finished it."""
+    async def say(self, text: str, emotion: str, audio: bytes | None, force: bool = False,
+                  look: str | None = None) -> None:
+        """Perform one line and return once the overlay has finished it. look="chat" turns her eyes to chat."""
         if self.muted and not force:
             return
         async with self._speaking:
-            await self._perform(text, emotion, audio)
+            await self._perform(text, emotion, audio, look)
 
-    async def _perform(self, text: str, emotion: str, audio: bytes | None) -> None:
+    async def _perform(self, text: str, emotion: str, audio: bytes | None, look: str | None = None) -> None:
         estimate = max(2.0, len(text) / 14)
         if not self.clients:
             if not self._warned:
@@ -97,7 +98,7 @@ class Stage:
         if audio:
             self.audio[line_id] = audio
         message = {"type": "say", "id": line_id, "text": text, "emotion": emotion,
-                   "audio": f"/audio/{line_id}" if audio else None, "estimate": estimate}
+                   "audio": f"/audio/{line_id}" if audio else None, "estimate": estimate, "look": look}
         try:
             for ws in list(self.clients):
                 await ws.send_json(message)
