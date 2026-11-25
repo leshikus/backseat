@@ -28,7 +28,8 @@ def test_reads_real_text_with_windows_ocr():
         font = ImageFont.truetype("arial.ttf", 64)
     except OSError:
         pytest.skip("no Arial font")
-    draw.text((30, 60), "LAP 2 OF 3", fill="black", font=font)
+    draw.text((30, 20), "LAP 2 OF 3", fill="black", font=font)
+    draw.text((30, 110), "Bewölkt Größe", fill="black", font=font)  # umlauts once broke the pipe
 
     async def go():
         reader = ScreenReader()
@@ -40,3 +41,4 @@ def test_reads_real_text_with_windows_ocr():
 
     lines = asyncio.run(go())
     assert any("LAP 2 OF 3" in line.upper() for line in lines), lines
+    assert any("ö" in line for line in lines), lines

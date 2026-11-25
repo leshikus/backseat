@@ -11,6 +11,7 @@ import json
 import logging
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from PIL import Image
@@ -63,7 +64,9 @@ class ScreenReader:
         if "error" in reply:
             log.warning("OCR could not read this frame: %s", reply["error"])
             return []
-        return [line for line in reply.get("lines", []) if line.strip()]
+        lines = ("".join(c for c in str(line) if unicodedata.category(c)[0] != "C").strip()
+                 for line in reply.get("lines", []))
+        return [line for line in lines if line]
 
     async def close(self) -> None:
         if self.proc and self.proc.returncode is None:

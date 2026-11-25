@@ -2,6 +2,9 @@
 # Runs as one long-lived Windows PowerShell process: reads an image path per line on stdin,
 # writes the recognised text as one JSON line per image on stdout.
 $ErrorActionPreference = "Stop"
+# Talk UTF-8 both ways; the console default is the old OEM code page (umlauts would break).
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
