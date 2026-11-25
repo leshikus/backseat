@@ -109,9 +109,10 @@ class ScreenReader:
                 continue
             last_gray = gray
             lines = await self.read(image)
-            if lines != self.latest:
-                self.latest = lines
-                log.info("[ocr] screen text: %s", " | ".join(lines)[:400] if lines else "(none found)")
+            new = [line for line in lines if line not in set(self.latest)]
+            self.latest = lines
+            if new:  # log only what appeared since the last read, so scrolling text doesn't flood the log
+                log.info("[ocr] new text: %s", " | ".join(new)[:400])
 
     async def close(self) -> None:
         if self.proc and self.proc.returncode is None:
