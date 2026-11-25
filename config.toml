@@ -39,7 +39,13 @@ frames_per_decision = 3
 # (needs a GPT-SoVITS api_v2 server and a reference clip). "none" shows captions only.
 backend = "edge"
 voice = "en-US-AvaMultilingualNeural"   # multilingual, so German phrases are pronounced properly
+# Presets for Ava (samples in voice-samples/ava-presets):
+#   natural  rate "+0%"   pitch "+0Hz"      streamer  rate "+8%"   pitch "+0Hz"
+#   hype     rate "+18%"  pitch "+6Hz"      chill     rate "-8%"   pitch "-4Hz"
+#   cute     rate "+10%"  pitch "+22Hz"     sassy     rate "+4%"   pitch "-10Hz"
+#   anime    rate "+14%"  pitch "+35Hz"
 rate = "+8%"
+pitch = "+0Hz"
 sovits_url = "http://127.0.0.1:9880"
 sovits_ref_audio = ""         # path to a 3-10 s clip of the target voice, as seen by the server
 sovits_ref_text = ""          # exact transcript of that clip

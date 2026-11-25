@@ -10,12 +10,13 @@ class EdgeVoice:
     def __init__(self, cfg: Voice):
         self.voice = cfg.voice
         self.rate = cfg.rate
+        self.pitch = cfg.pitch
 
     async def synthesize(self, text: str) -> bytes | None:
         import edge_tts
 
         audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, self.voice, rate=self.rate).stream():
+        async for chunk in edge_tts.Communicate(text, self.voice, rate=self.rate, pitch=self.pitch).stream():
             if chunk["type"] == "audio":
                 audio.extend(chunk["data"])
         return bytes(audio)

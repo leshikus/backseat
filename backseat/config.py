@@ -46,6 +46,7 @@ class Voice:
     backend: str = "edge"
     voice: str = "en-US-AvaMultilingualNeural"
     rate: str = "+8%"
+    pitch: str = "+0Hz"
     sovits_url: str = "http://127.0.0.1:9880"
     sovits_ref_audio: str = ""
     sovits_ref_text: str = ""
