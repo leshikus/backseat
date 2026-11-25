@@ -286,3 +286,10 @@ def test_strategy_style_asks_for_hints_and_banter_does_not():
     banter = system_prompt(Persona(style="banter"))
     assert "backseat strategist" in strategy and "never invent" in strategy
     assert "backseat strategist" not in banter and "Staying quiet is often right" in banter
+
+
+def test_prompt_keeps_private_screens_off_the_stream():
+    from backseat.brain import system_prompt
+    from backseat.config import Persona
+    p = system_prompt(Persona())
+    assert "API-key pages" in p and "never mention it" in p
