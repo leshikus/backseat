@@ -5,11 +5,11 @@ import json
 from aiohttp import web
 from PIL import Image
 
-from kibitz.brain import Decision, Moment, OllamaBrain, OpenAIBrain
-from kibitz.chat import ChatMessage
-from kibitz.config import Brain, Persona, Voice
-from kibitz.vision import Frame
-from kibitz.voice import SoVitsVoice
+from backseat.brain import Decision, Moment, OllamaBrain, OpenAIBrain
+from backseat.chat import ChatMessage
+from backseat.config import Brain, Persona, Voice
+from backseat.vision import Frame
+from backseat.voice import SoVitsVoice
 
 ANSWER = json.dumps({"speak": True, "text": "Nice!", "emotion": "happy"})
 MOMENT = Moment([Frame(1.0, b"jpg", Image.new("RGB", (64, 36)))], [ChatMessage("ann", "hi")], [], "chat")

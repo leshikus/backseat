@@ -1,5 +1,5 @@
 [project]
-name = "kibitz"
+name = "backseat"
 version = "0.1.0"
 description = "Autonomous AI co-commentator for game streams: watches the screen and YouTube chat, and speaks without being prompted."
 requires-python = ">=3.11"
@@ -21,10 +21,10 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["kibitz"]
+packages = ["backseat"]
 
 [tool.setuptools.package-data]
-kibitz = ["overlay/*"]
+backseat = ["overlay/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

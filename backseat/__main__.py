@@ -1,4 +1,4 @@
-"""Entry point: python -m kibitz [--config config.toml] [--video URL]"""
+"""Entry point: python -m backseat [--config config.toml] [--video URL]"""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +14,7 @@ from .server import Stage
 from .vision import Sampler, make_source
 from .voice import make_voice
 
-log = logging.getLogger("kibitz")
+log = logging.getLogger("backseat")
 
 
 async def main_async(cfg) -> None:
@@ -35,7 +35,7 @@ async def main_async(cfg) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="kibitz")
+    parser = argparse.ArgumentParser(prog="backseat")
     parser.add_argument("--config", default="config.toml")
     parser.add_argument("--video", help="YouTube URL, video id or @handle; turns chat on")
     args = parser.parse_args()

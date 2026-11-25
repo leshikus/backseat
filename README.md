@@ -1,4 +1,4 @@
-# Kibitz (working title)
+# Backseat
 
 An AI co-commentator for game streams. It watches the game, reads YouTube live chat, and decides on its own when to speak. Nobody has to prompt it. Voice, captions and an optional animated face come out through one OBS browser source.
 
@@ -20,7 +20,7 @@ The Director is the core of the project. Every half second it asks whether anyth
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 $env:OPENAI_API_KEY = "..."
-.venv\Scripts\python -m kibitz --video "@yourchannel"
+.venv\Scripts\python -m backseat --video "@yourchannel"
 ```
 
 Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.

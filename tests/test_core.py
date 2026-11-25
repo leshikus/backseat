@@ -3,12 +3,12 @@ import json
 
 from PIL import Image
 
-from kibitz.brain import Decision, Moment, parse_decision, user_text
-from kibitz.chat import ChatMessage, Inbox, parse_actions
-from kibitz.config import Director as DirectorConfig
-from kibitz.director import Director
-from kibitz.safety import clean_chat, speech_allowed
-from kibitz.vision import Frame, pick
+from backseat.brain import Decision, Moment, parse_decision, user_text
+from backseat.chat import ChatMessage, Inbox, parse_actions
+from backseat.config import Director as DirectorConfig
+from backseat.director import Director
+from backseat.safety import clean_chat, speech_allowed
+from backseat.vision import Frame, pick
 
 
 class Clock:

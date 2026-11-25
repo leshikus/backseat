@@ -1,4 +1,4 @@
-# Kibitz configuration. Secrets stay in environment variables:
+# Backseat configuration. Secrets stay in environment variables:
 #   OPENAI_API_KEY     for brain.backend = "openai"
 #   ANTHROPIC_API_KEY  for brain.backend = "claude"
 #   OBS_PASSWORD       for vision.source = "obs"
