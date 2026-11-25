@@ -25,7 +25,7 @@ $env:OPENAI_API_KEY = "..."
 
 Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.
 
-In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. Open the overlay in only one place, or you will hear each line twice.
+In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
 ## Options
 

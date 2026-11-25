@@ -51,9 +51,17 @@ class Stage:
             raise web.HTTPForbidden()  # other websites must not drive the overlay
         ws = web.WebSocketResponse(heartbeat=20)
         await ws.prepare(request)
+        for old in list(self.clients):  # one talking head only: the newest overlay wins
+            self.clients.discard(old)
+            try:
+                await old.send_json({"type": "replaced"})
+                await old.close()
+            except ConnectionError:
+                pass
+            log.info("an older overlay was told to stop; only the newest one plays")
         self.clients.add(ws)
         self._warned = False
-        log.info("overlay connected (%d open)", len(self.clients))
+        log.info("overlay connected")
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT and msg.data.startswith("done:"):

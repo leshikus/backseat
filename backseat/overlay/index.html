@@ -142,10 +142,20 @@ async function perform(line, ws) {
   if (ws.readyState === WebSocket.OPEN) ws.send("done:" + line.id);
 }
 
+let replaced = false;
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onmessage = event => { const line = JSON.parse(event.data); if (line.type === "say") perform(line, ws); };
-  ws.onclose = () => setTimeout(connect, 2000);
+  ws.onmessage = event => {
+    const line = JSON.parse(event.data);
+    if (line.type === "say") perform(line, ws);
+    if (line.type === "replaced") {
+      replaced = true;
+      face.style.display = "none";
+      caption.textContent = "Another overlay window took over. You can close this one.";
+      caption.classList.add("on");
+    }
+  };
+  ws.onclose = () => { if (!replaced) setTimeout(connect, 2000); };
 }
 connect();
 </script>
