@@ -24,7 +24,9 @@ class ScreenReader:
     def __init__(self, timeout: float = 3.0):
         self.timeout = timeout
         self.proc: asyncio.subprocess.Process | None = None
-        self.image_path = Path(tempfile.gettempdir()) / "backseat-ocr.jpg"
+        self.folder = Path(tempfile.gettempdir()) / "backseat-ocr"
+        self.count = 0
+        self.failures = 0
         self.broken = sys.platform != "win32"
         self._lock = asyncio.Lock()
 
@@ -51,15 +53,24 @@ class ScreenReader:
         if self.broken or self.proc is None or image is None:
             return []
         async with self._lock:
+            # A fresh file per read: Windows can keep the previous one open for a moment.
+            self.count += 1
+            path = self.folder / f"frame-{self.count % 4}.jpg"
             try:
-                await asyncio.to_thread(image.save, self.image_path, "JPEG", quality=90)
-                self.proc.stdin.write((str(self.image_path) + "\n").encode("utf-8"))
+                self.folder.mkdir(exist_ok=True)
+                await asyncio.to_thread(image.convert("RGB").save, path, "JPEG", quality=90)
+                self.proc.stdin.write((str(path) + "\n").encode("utf-8"))
                 await self.proc.stdin.drain()
                 reply = json.loads(await asyncio.wait_for(self.proc.stdout.readline(), self.timeout))
+                self.failures = 0
             except (OSError, ValueError, TimeoutError, ConnectionError) as exc:
-                log.warning("OCR failed, turning it off: %r", exc)
-                self.broken = True
-                await self.close()
+                self.failures += 1
+                if self.failures >= 3:
+                    log.warning("OCR failed 3 times in a row, turning it off: %r", exc)
+                    self.broken = True
+                    await self.close()
+                else:
+                    log.warning("OCR failed on this frame: %r", exc)
                 return []
         if "error" in reply:
             log.warning("OCR could not read this frame: %s", reply["error"])

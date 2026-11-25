@@ -5,7 +5,7 @@ import json
 from aiohttp import web
 from PIL import Image
 
-from backseat.brain import Decision, Moment, OllamaBrain, OpenAIBrain
+from backseat.brain import SCHEMA, Decision, Moment, OllamaBrain, OpenAIBrain
 from backseat.chat import ChatMessage
 from backseat.config import Brain, Persona, Voice
 from backseat.vision import Frame
@@ -85,7 +85,7 @@ def test_ollama_round_trip():
 
     assert asyncio.run(go()).text == "Nice!"
     assert seen["messages"][1]["images"]
-    assert seen["format"]["required"] == ["seen", "speak", "text", "emotion"]
+    assert seen["format"] == SCHEMA
 
 
 def test_sovits_round_trip():

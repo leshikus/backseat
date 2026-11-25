@@ -37,6 +37,8 @@ class Director:
         self.seen = None  # thumbnail of the newest frame the model has looked at
         self.last_seen = ""  # the model's latest one-sentence description of the screen
         self.last_screen_text: list[str] = []
+        self.last_reads: list[str] = []
+        self.last_notices: list[str] = []
 
     def trigger(self) -> str | None:
         """Why the model should be consulted right now, or None."""
@@ -86,6 +88,11 @@ class Director:
         if decision.seen:
             self.last_seen = decision.seen
             log.info("[%s] sees: %s", trigger, decision.seen)
+        self.last_reads, self.last_notices = decision.reads, decision.notices
+        if decision.reads:
+            log.info("[%s] model reads: %s", trigger, " | ".join(decision.reads))
+        if decision.notices:
+            log.info("[%s] model notices: %s", trigger, "; ".join(decision.notices))
         if not decision.speak:
             log.info("[%s] stayed quiet", trigger)
             return False

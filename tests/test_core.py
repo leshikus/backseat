@@ -265,3 +265,15 @@ def test_she_looks_at_chat_only_when_answering_it():
     sampler.frames.append(frame(clock.now, 200))
     assert step(director)
     assert stage.looks == ["chat", None]
+
+
+def test_model_reading_and_notes_are_parsed_and_trimmed():
+    raw = json.dumps({"seen": "A race.", "reads": ["LAP 2/3", "", "x" * 200], "notices": ["Tux in a red kart"],
+                      "speak": False, "text": "", "emotion": "neutral"})
+    d = parse_decision(raw)
+    assert d.reads == ["LAP 2/3", "x" * 80] and d.notices == ["Tux in a red kart"] and not d.speak
+
+
+def test_missing_reading_lists_are_tolerated():
+    d = parse_decision('{"speak": true, "text": "hi", "emotion": "happy"}')
+    assert d.speak and d.reads == [] and d.notices == []

@@ -43,7 +43,13 @@
     <label>What she's watching</label>
     <p id="watching" class="sub" style="margin:0 0 10px"></p>
     <label>What she last saw</label>
-    <p id="seen" class="sub" style="margin:0"></p>
+    <p id="seen" class="sub" style="margin:0 0 10px"></p>
+    <label>Words the model read</label>
+    <p id="reads" class="sub" style="margin:0 0 10px"></p>
+    <label>What the model noticed</label>
+    <p id="notices" class="sub" style="margin:0 0 10px"></p>
+    <label>Text found by Windows OCR</label>
+    <p id="ocr" class="sub" style="margin:0;max-height:7em;overflow:auto"></p>
   </div>
 
   <div class="card" id="brainCard">
@@ -99,6 +105,9 @@ function render() {
   $("preset").value = match ? match[0] : "";
   $("watching").textContent = state.watching || "Unknown";
   $("seen").textContent = state.seen || "Nothing yet. She describes the screen each time she looks.";
+  $("reads").textContent = (state.reads || []).join("  ·  ") || "—";
+  $("notices").textContent = (state.notices || []).join("; ") || "—";
+  $("ocr").textContent = (state.screen_text || []).join("  ·  ") || "—";
   $("brainCard").style.display = state.brain ? "" : "none";
   for (const b of ["ollama", "openai"]) $("brain-" + b).classList.toggle("active", state.brain === b);
   $("keyState").textContent = state.openai_key ? "set (" + state.openai_key + ")" : "not set";

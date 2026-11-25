@@ -144,6 +144,9 @@ class Control:
             "openai_key": _masked(os.environ.get("OPENAI_API_KEY")),
             "watching": await self._watching_text(),
             "seen": getattr(self.director, "last_seen", ""),
+            "reads": getattr(self.director, "last_reads", []),
+            "notices": getattr(self.director, "last_notices", []),
+            "screen_text": getattr(self.director, "last_screen_text", []),
         }
 
     async def _page(self, request: web.Request) -> web.FileResponse:
