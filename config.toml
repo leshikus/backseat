@@ -20,8 +20,7 @@ obs_host = "127.0.0.1"
 obs_port = 4455
 width = 768                   # frames are downscaled to this width before leaving the machine
 interval = 1.0                # seconds between samples
-ocr = true                    # read on-screen text with Windows OCR (Windows only); logged and given to the model
-ocr_change = 0.01             # re-read the text when this share of pixels (0..1) changed since the last read
+ocr = true                    # active modes: read the screen text with Windows OCR before each decision
 
 [chat]
 # "youtube" reads the public live chat, no API key needed. "none" is game commentary only.
@@ -60,16 +59,13 @@ sovits_ref_lang = "en"
 sovits_text_lang = "en"
 
 [director]
-# How much she talks (Ctrl+Alt+M cycles off -> subtitles -> chat -> active):
-#   "off":       nothing at all: no voice, no subtitles, no model calls
-#   "subtitles": voice off; answers chat (and hint requests) as silent subtitles
-#   "chat":      answers chat aloud, reacts to game events in the screen text, hints on Ctrl+Alt+H
-#   "active":    also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
-#   "lots":      every visible change, and fills silences after max_silence
-talk = "chat"
-# Screen text that counts as a game event (whole words, any case)
-event_words = ["victory", "defeat", "defeated", "game over", "you died", "level up", "achievement",
-               "quest complete", "mission complete", "new record", "turn complete", "you win", "you lose"]
+# Mode (Ctrl+Alt+M cycles off -> comments -> active -> lots):
+#   "off":      completely muted: no voice, no model calls, no screen text reading
+#   "comments": reads chat and replies to comments aloud; hints on Ctrl+Alt+H; no screen text reading
+#   "active":   also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
+#   "lots":     very active: every visible change, and fills silences after max_silence
+# The two active modes read the screen text (OCR) once, right before each decision.
+talk = "comments"
 tick = 0.5
 min_gap = 5.0                 # minimum silence between lines
 max_silence = 30.0            # "lots" only: look at the game at least this often
@@ -83,5 +79,5 @@ blocked_words = []            # lines containing any of these are never spoken
 [server]
 host = "127.0.0.1"
 port = 8765
-mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to cycle off/subtitles/chat/active; "" turns it off
+mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to cycle off/comments/active/lots; "" turns it off
 hint_hotkey = "ctrl+alt+h"     # press anywhere to get her best strategy hint right now

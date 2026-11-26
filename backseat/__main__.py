@@ -56,13 +56,10 @@ async def main_async(cfg, config_path: str) -> None:
     log.info("controls for you: %scontrol   mute button for an OBS dock: %smute", stage.url, stage.url)
     loop = asyncio.get_running_loop()
     hotkey.start(cfg.server.mute_hotkey, lambda: loop.create_task(director.cycle_level()), loop,
-                 "cycle how much she talks: off, subtitles, chat, active")
+                 "cycle the mode: off, comments, active, very active")
     hotkey.start(cfg.server.hint_hotkey, director.request_hint, loop, "ask her for a strategy hint")
     await director.set_level(director.level)  # Off and Subtitles start with the voice silenced
     tasks = [sampler.run(), director.run()]
-    if reader:
-        reader.watch_for(cfg.director.event_words)
-        tasks.append(reader.watch(sampler, cfg.vision.ocr_change))
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
     try:

@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 _PAGE = Path(__file__).parent / "overlay" / "control.html"
 TEST_LINE = "Testing, testing. Can you hear me, chat? <de>Genau.</de> Exactly."
 BRAINS = ("ollama", "openai")
-TALK_LEVELS = ("off", "subtitles", "chat", "active", "lots")
+TALK_LEVELS = ("off", "comments", "active", "lots")
 
 # name -> (speed %, pitch Hz); same values as the comments in config.toml
 PRESETS = {

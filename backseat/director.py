@@ -40,39 +40,41 @@ class Director:
         self.last_reads: list[str] = []
         self.last_notices: list[str] = []
         self.hint_requested = False
-        self.previous_level = self.level if self.level != "off" else "chat"
+        self.previous_level = self.level if self.level != "off" else "comments"
 
-    # talk level -> (screen change that counts, seconds of quiet before a check-in); None = never
-    LEVELS = {"off": (None, None), "subtitles": (None, None), "chat": (None, None),
+    # mode -> (screen change that counts, seconds of quiet before a check-in); None = never.
+    # Only the two active modes look at the screen text (OCR), and only right before deciding.
+    LEVELS = {"off": (None, None), "comments": (None, None),
               "active": (0.2, 180.0), "lots": ("config", "config")}
-    ALIASES = {"some": "active", "muted": "off"}
+    ALIASES = {"some": "active", "muted": "off", "chat": "comments", "subtitles": "comments", "very-active": "lots"}
+    READS_SCREEN = ("active", "lots")
 
     @property
     def level(self) -> str:
         level = self.ALIASES.get(self.cfg.talk, self.cfg.talk)
-        return level if level in self.LEVELS else "chat"
+        return level if level in self.LEVELS else "comments"
 
     async def set_level(self, level: str) -> None:
-        """Change how much she talks. Off and Subtitles silence her voice at once, mid-line too."""
+        """Change the mode. Off silences her at once, mid-line too."""
         level = self.ALIASES.get(level, level)
         if level not in self.LEVELS:
-            raise ValueError(f"unknown level {level!r}")
+            raise ValueError(f"unknown mode {level!r}")
         if level != "off":
             self.previous_level = level
         self.cfg.talk = level
-        log.info("she talks: %s", level)
+        log.info("mode: %s", level)
         set_muted = getattr(self.stage, "set_muted", None)
         if set_muted is not None:
-            await set_muted(level in ("off", "subtitles"))
+            await set_muted(level == "off")
 
     async def toggle_off(self) -> None:
-        """The mute dock's big button: Off, or back to the level she had before."""
+        """A mute button: Off, or back to the mode she had before."""
         await self.set_level(self.previous_level if self.level == "off" else "off")
 
-    CYCLE = ("off", "subtitles", "chat", "active")
+    CYCLE = ("off", "comments", "active", "lots")
 
     async def cycle_level(self) -> None:
-        """Ctrl+Alt+M: Off -> Subtitles -> Chat -> Active -> Off."""
+        """Ctrl+Alt+M: Off -> Comments -> Active -> Very active -> Off."""
         current = self.level if self.level in self.CYCLE else "active"
         await self.set_level(self.CYCLE[(self.CYCLE.index(current) + 1) % len(self.CYCLE)])
 
@@ -95,8 +97,6 @@ class Director:
             return None
         if len(self.inbox):
             return "chat"
-        if self.reader is not None and getattr(self.reader, "events", None):
-            return "event"
         change, quiet = self.LEVELS[self.level]
         change = self.cfg.change_threshold if change == "config" else change
         quiet = self.cfg.max_silence if quiet == "config" else quiet
@@ -112,14 +112,12 @@ class Director:
     async def step(self) -> bool:
         """One pass of the loop. Returns True if a line was spoken."""
         level = self.level
-        if level == "off":
-            return False  # no model calls, no voice, no subtitles
+        if level == "off" or getattr(self.stage, "muted", False):
+            return False  # completely muted: no model calls, no voice, no OCR
         trigger = self.trigger()
         if trigger is None:
             return False
-        muted = level == "subtitles" or getattr(self.stage, "muted", False)
-        if muted and trigger not in ("chat", "hint"):
-            return False  # silent levels answer viewers and hint requests only
+        muted = False
         latest = self.sampler.latest()
         if latest is None:
             return False
@@ -131,15 +129,15 @@ class Director:
         self.calls.append(now)
         chat = self.inbox.drain()
         self.hint_requested = False
-        # The OCR watcher reads the screen on its own whenever the text area changes; use its latest result.
-        screen_text: list[str] = list(self.reader.latest) if self.reader is not None else []
+        # Read the screen text only now, right before deciding, and only in the active modes.
+        screen_text: list[str] = []
+        if level in self.READS_SCREEN and self.reader is not None:
+            screen_text = await self.reader.read(getattr(self.sampler, "latest_full", None))
+            report = getattr(self.reader, "report", None)
+            if report is not None:
+                await report(getattr(self.sampler, "latest_full", None), screen_text)
         self.last_screen_text = screen_text
-        event = ""
-        if trigger == "event":
-            event = " | ".join(self.reader.events)
-            self.reader.events.clear()
-            log.info("[event] new on screen: %s", event)
-        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text, event))
+        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text))
         if decision.seen:
             self.last_seen = decision.seen
             log.info("[%s] sees: %s", trigger, decision.seen)

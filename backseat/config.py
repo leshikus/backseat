@@ -24,7 +24,6 @@ class Vision:
     width: int = 768
     interval: float = 1.0
     ocr: bool = True  # read text on screen with Windows OCR; logged and passed to the model
-    ocr_change: float = 0.01  # re-read when this share of pixels changed since the last read
 
 
 @dataclass
@@ -60,22 +59,16 @@ class Voice:
     sovits_text_lang: str = "en"
 
 
-DEFAULT_EVENT_WORDS = ["victory", "defeat", "defeated", "game over", "you died", "level up", "achievement",
-                       "quest complete", "mission complete", "new record", "turn complete", "you win", "you lose"]
-
-
 @dataclass
 class Director:
-    # How much she talks: "off", "subtitles" (silent chat answers), "chat" (default), "active", "lots".
-    # See config.toml for what each level does.
-    talk: str = "chat"
+    # Mode: "off", "comments" (default), "active", "lots" (very active). See config.toml.
+    talk: str = "comments"
     tick: float = 0.5
     min_gap: float = 5.0
     max_silence: float = 30.0  # used by "lots"
     min_decision_interval: float = 6.0
     change_threshold: float = 0.08  # used by "lots"; "some" waits for 0.2, a cut to a new screen
     max_calls_per_hour: int = 360
-    event_words: list[str] = field(default_factory=lambda: list(DEFAULT_EVENT_WORDS))
     blocked_words: list[str] = field(default_factory=list)
 
 
@@ -83,7 +76,7 @@ class Director:
 class Server:
     host: str = "127.0.0.1"
     port: int = 8765
-    mute_hotkey: str = "ctrl+alt+m"  # system-wide: cycle off/subtitles/chat/active; "" turns it off
+    mute_hotkey: str = "ctrl+alt+m"  # system-wide: cycle off/comments/active/very active; "" turns it off
     hint_hotkey: str = "ctrl+alt+h"  # system-wide "give me a strategy hint now"
 
 

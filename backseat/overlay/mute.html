@@ -20,21 +20,21 @@
 </head>
 <body>
   <div class="levels">
-    <button id="l-off" type="button" title="No voice, no subtitles, no model calls">Off</button>
-    <button id="l-subtitles" type="button" title="Answers chat as silent subtitles">Subs</button>
-    <button id="l-chat" type="button" title="Answers chat aloud, game events, hints">Chat</button>
+    <button id="l-off" type="button" title="Completely muted">Off</button>
+    <button id="l-comments" type="button" title="Reads and replies to chat">Chat</button>
     <button id="l-active" type="button" title="Also big screen changes and check-ins">Active</button>
+    <button id="l-lots" type="button" title="Every visible change">Very</button>
   </div>
   <button id="h" type="button">Hint now</button>
-  <p id="note">Ctrl+Alt+M cycles levels · Ctrl+Alt+H asks for a hint</p>
+  <p id="note">Ctrl+Alt+M cycles modes · Ctrl+Alt+H asks for a hint</p>
 <script>
-const LEVELS = ["off", "subtitles", "chat", "active"];
+const LEVELS = ["off", "comments", "active", "lots"];
 const note = document.getElementById("note");
 let level = null;
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 function show() { for (const l of LEVELS) document.getElementById("l-" + l).classList.toggle("active", level === l); }
 async function refresh() {
-  try { level = (await (await fetch("/api/state")).json()).talk; show(); note.textContent = "Ctrl+Alt+M cycles levels · Ctrl+Alt+H asks for a hint"; }
+  try { level = (await (await fetch("/api/state")).json()).talk; show(); note.textContent = "Ctrl+Alt+M cycles modes · Ctrl+Alt+H asks for a hint"; }
   catch { level = null; show(); note.textContent = "Backseat isn't running"; }
 }
 for (const l of LEVELS) document.getElementById("l-" + l).onclick = async () => { level = l; show(); await post("/api/talk", { talk: l }); refresh(); };

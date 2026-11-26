@@ -35,12 +35,12 @@
   <p class="sub">For you only. Don't add this page to OBS.</p>
 
   <div class="card" id="talkCard">
-    <label>How much she talks <span>Ctrl+Alt+M cycles</span></label>
+    <label>Mode <span>Ctrl+Alt+M cycles</span></label>
     <div class="row" style="margin-bottom:6px">
       <button id="talk-off" type="button">Off</button>
-      <button id="talk-subtitles" type="button">Subtitles</button>
-      <button id="talk-chat" type="button">Chat</button>
+      <button id="talk-comments" type="button">Comments</button>
       <button id="talk-active" type="button">Active</button>
+      <button id="talk-lots" type="button">Very active</button>
     </div>
     <p id="talkNote" class="sub" style="margin:0 0 10px"></p>
     <div class="row"><button id="hint" type="button" class="primary">Give me a hint now (Ctrl+Alt+H)</button></div>
@@ -133,13 +133,12 @@ function render() {
   if (!state.overlay) status("No overlay is open, so test lines won't be heard. Open the overlay in OBS.", true);
 }
 
-const LEVELS = ["off", "subtitles", "chat", "active"];
+const LEVELS = ["off", "comments", "active", "lots"];
 const TALK_NOTES = {
-  off: "Completely quiet: no voice, no subtitles, no model calls.",
-  subtitles: "Voice off. She still reads chat and answers as silent subtitles; hints come as subtitles too.",
-  chat: "Answers chat aloud, reacts to game events, gives hints on Ctrl+Alt+H.",
-  active: "Also comments on big screen changes and checks in after 3 quiet minutes.",
-  lots: "Comments on every change (set in config.toml).",
+  off: "Completely muted: no voice, no model calls, no screen text reading.",
+  comments: "Reads chat and replies to comments aloud; Ctrl+Alt+H for a hint. No screen text reading.",
+  active: "Also big screen changes and a check-in after 3 quiet minutes. Reads the screen text right before speaking.",
+  lots: "Comments on every visible change and fills silences. Reads the screen text right before speaking.",
 };
 for (const t of LEVELS) {
   $("talk-" + t).onclick = async () => {

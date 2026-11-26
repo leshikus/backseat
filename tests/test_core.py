@@ -200,24 +200,6 @@ def test_off_level_does_not_call_the_model_at_all():
     assert brain.moments == [] and stage.lines == []
 
 
-def test_subtitles_level_answers_chat_silently_and_ignores_the_screen():
-    director, clock, sampler, inbox, brain, stage = rig(talk="subtitles")
-    clock.now += 10
-    sampler.frames.append(frame(clock.now, 200))
-    assert not step(director)  # a big screen change alone: nothing
-    assert brain.moments == []
-    inbox.add([ChatMessage("ann", "hi")])
-    assert step(director)
-    assert stage.silent == [True] and stage.audio == [None]
-
-
-def test_cycle_goes_off_subtitles_chat_active_and_round():
-    director, *_ = rig(talk="off")
-    seen = []
-    for _ in range(5):
-        asyncio.run(director.cycle_level())
-        seen.append(director.level)
-    assert seen == ["subtitles", "chat", "active", "off", "subtitles"]
 
 
 def test_mute_button_returns_to_the_previous_level():
@@ -325,17 +307,9 @@ def test_prompt_keeps_private_screens_off_the_stream():
     assert "API-key pages" in p and "never mention it" in p
 
 
-def test_chat_level_ignores_screen_changes_and_silence():
-    director, clock, sampler, inbox, brain, _ = rig(talk="chat")
-    clock.now += 600
-    sampler.frames.append(frame(clock.now, 250))
-    assert director.trigger() is None
-    inbox.add([ChatMessage("ann", "what should I build?")])
-    assert director.trigger() == "chat"
-
 
 def test_some_level_needs_a_big_change_and_a_long_quiet():
-    director, clock, sampler, _, _, _ = rig(talk="some")
+    director, clock, sampler, _, _, _ = rig(talk="active")
     clock.now += 10
     sampler.frames.append(frame(clock.now, 20))  # a small change
     assert director.trigger() is None
@@ -349,7 +323,7 @@ def test_some_level_needs_a_big_change_and_a_long_quiet():
 
 
 def test_hint_request_skips_the_usual_pauses_and_is_answered_once():
-    director, clock, sampler, _, brain, _ = rig(talk="chat")
+    director, clock, sampler, _, brain, _ = rig(talk="comments")
     sampler.frames.append(frame(clock.now))
     director.request_hint()
     assert director.trigger() == "hint"  # even right after starting
@@ -357,12 +331,49 @@ def test_hint_request_skips_the_usual_pauses_and_is_answered_once():
     assert brain.moments[0].trigger == "hint" and director.hint_requested is False
 
 
-def test_ocr_event_wakes_her_with_the_event_text():
+
+def test_comments_mode_ignores_the_screen_and_never_reads_it():
     from types import SimpleNamespace
-    director, clock, sampler, _, brain, _ = rig(talk="chat")
-    director.reader = SimpleNamespace(latest=["VICTORY", "Turn 42"], events=["VICTORY"])
+    director, clock, sampler, inbox, brain, _ = rig(talk="comments")
+    reads = []
+    director.reader = SimpleNamespace(read=lambda img: reads.append(img))
+    clock.now += 600
+    sampler.frames.append(frame(clock.now, 250))
+    assert director.trigger() is None  # big change and long quiet: still nothing
+    inbox.add([ChatMessage("ann", "what should I build?")])
+    assert step(director)
+    assert reads == [] and brain.moments[0].screen_text == []
+
+
+def test_active_modes_read_the_screen_once_right_before_deciding():
+    from types import SimpleNamespace
+    director, clock, sampler, _, brain, _ = rig(talk="active")
+    reads = []
+
+    async def read(image):
+        reads.append(image)
+        return ["LAP 2/3"]
+
+    director.reader = SimpleNamespace(read=read)
+    sampler.latest_full = "full-frame"
     clock.now += 10
-    sampler.frames.append(frame(clock.now))
-    assert director.trigger() == "event"
-    step(director)
-    assert brain.moments[0].event == "VICTORY" and director.reader.events == []
+    sampler.frames.append(frame(clock.now, 250))
+    assert step(director)
+    assert reads == ["full-frame"] and brain.moments[0].screen_text == ["LAP 2/3"]
+    assert not step(director)  # nothing new: no decision, so no second read
+    assert reads == ["full-frame"]
+
+
+def test_cycle_goes_off_comments_active_very_active_and_round():
+    director, *_ = rig(talk="off")
+    seen = []
+    for _ in range(5):
+        asyncio.run(director.cycle_level())
+        seen.append(director.level)
+    assert seen == ["comments", "active", "lots", "off", "comments"]
+
+
+def test_old_mode_names_still_work():
+    for old, new in (("chat", "comments"), ("subtitles", "comments"), ("some", "active")):
+        director, *_ = rig(talk=old)
+        assert director.level == new
