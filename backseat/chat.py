@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections import deque
 from dataclasses import dataclass
 
@@ -32,11 +33,16 @@ class ChatMessage:
 class Inbox:
     """Bounded queue of unread messages. Paid messages survive overflow."""
 
-    def __init__(self, limit: int = 40):
+    def __init__(self, limit: int = 40, clock=time.monotonic):
         self.limit = limit
+        self.clock = clock
         self.items: deque[ChatMessage] = deque()
+        self.viewers: int | None = None  # live "watching now" count; None while unknown or off air
+        self.last_message = float("-inf")
 
     def add(self, messages: list[ChatMessage]) -> None:
+        if messages:
+            self.last_message = self.clock()
         self.items.extend(messages)
         while len(self.items) > self.limit:
             victim = next((m for m in self.items if not m.paid), self.items[0])
@@ -44,6 +50,12 @@ class Inbox:
 
     def __len__(self) -> int:
         return len(self.items)
+
+    def audience(self, recent: float = 600.0) -> int:
+        """How many people are watching. Without a count, someone who chatted lately is at least one."""
+        if self.viewers is not None:
+            return self.viewers
+        return 1 if self.clock() - self.last_message < recent else 0
 
     def drain(self) -> list[ChatMessage]:
         items = list(self.items)
@@ -76,6 +88,39 @@ def parse_actions(actions: list[dict]) -> list[ChatMessage]:
     return out
 
 
+def _find(node, key: str):
+    """First value stored under key anywhere in a nested JSON structure."""
+    if isinstance(node, dict):
+        if key in node:
+            return node[key]
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            found = _find(child, key)
+            if found is not None:
+                return found
+    return None
+
+
+def parse_viewers(payload: dict) -> int | None:
+    """The live "watching now" count from an updated_metadata response, or None.
+
+    A replay or an ended stream has the same fields holding total views, so only a renderer marked
+    live, or whose text says "watching", counts."""
+    renderer = _find(payload, "videoViewCountRenderer")
+    if not isinstance(renderer, dict):
+        return None
+    view = renderer.get("viewCount", {})
+    text = view.get("simpleText") or "".join(r.get("text", "") for r in view.get("runs", []))
+    if not renderer.get("isLive") and "watching" not in text.lower():
+        return None
+    exact = renderer.get("originalViewCount")
+    if isinstance(exact, str) and exact.isdigit():
+        return int(exact)
+    digits = re.sub(r"[^\d]", "", text.split(" ")[0] if text else "")
+    return int(digits) if digits else None
+
+
 def _continuation(chat: dict) -> tuple[str | None, float]:
     for entry in chat.get("continuations", []):
         for data in entry.values():
@@ -101,7 +146,8 @@ class YouTubeChat:
             return match.group(1)
         if _ID.match(self.video):
             return self.video
-        handle = self.video.rstrip("/").rsplit("/", 1)[-1]
+        channel = re.search(r"(UC[\w-]{22})", self.video)  # a channel id, alone or in a /channel/ link
+        handle = f"channel/{channel.group(1)}" if channel else self.video.rstrip("/").rsplit("/", 1)[-1]
         async with session.get(f"https://www.youtube.com/{handle}/live") as resp:
             html = await resp.text()
         match = re.search(r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"', html)
@@ -117,6 +163,31 @@ class YouTubeChat:
         version = re.search(r'"INNERTUBE_CONTEXT_CLIENT_VERSION":"([^"]+)"', html).group(1)
         token, delay = _continuation(data["contents"]["liveChatRenderer"])
         log.info("connected to live chat of %s", video_id)
+        viewers = asyncio.create_task(self._count_viewers(session, video_id, version))
+        try:
+            await self._read(session, token, delay, version)
+        finally:
+            viewers.cancel()
+            self.inbox.viewers = None
+
+    async def _count_viewers(self, session: aiohttp.ClientSession, video_id: str, version: str) -> None:
+        """Poll the "watching now" number the player shows under the video."""
+        body = {"context": {"client": {"clientName": "WEB", "clientVersion": version}}, "videoId": video_id}
+        while True:
+            try:
+                async with session.post(
+                    "https://www.youtube.com/youtubei/v1/updated_metadata?prettyPrint=false", json=body
+                ) as resp:
+                    resp.raise_for_status()
+                    count = parse_viewers(await resp.json())
+                if count != self.inbox.viewers:
+                    log.info("viewers watching: %s", "unknown" if count is None else count)
+                self.inbox.viewers = count
+            except (aiohttp.ClientError, ValueError) as exc:
+                log.debug("viewer count unavailable: %r", exc)
+            await asyncio.sleep(30)
+
+    async def _read(self, session: aiohttp.ClientSession, token: str | None, delay: float, version: str) -> None:
         # The backlog in the first page is deliberately skipped: she reacts to new messages only.
         while token:
             await asyncio.sleep(min(delay, 10))

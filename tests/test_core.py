@@ -308,18 +308,13 @@ def test_prompt_keeps_private_screens_off_the_stream():
 
 
 
-def test_some_level_needs_a_big_change_and_a_long_quiet():
-    director, clock, sampler, _, _, _ = rig(talk="active")
+def test_active_mode_gives_no_advice_of_its_own():
+    director, clock, sampler, _, _, _ = rig(talk="active", lesson_every=0, engage_every=0)
     clock.now += 10
-    sampler.frames.append(frame(clock.now, 20))  # a small change
-    assert director.trigger() is None
     sampler.frames.append(frame(clock.now, 250))  # a cut to a new screen
-    assert director.trigger() == "scene"
-    director.seen = sampler.frames[-1].thumb
-    clock.now += 100
     assert director.trigger() is None
-    clock.now += 100
-    assert director.trigger() == "silence"
+    clock.now += 600
+    assert director.trigger() is None  # no check-ins either
 
 
 def test_hint_request_skips_the_usual_pauses_and_is_answered_once():
@@ -356,9 +351,10 @@ def test_active_modes_read_the_screen_once_right_before_deciding():
 
     director.reader = SimpleNamespace(read=read)
     sampler.latest_full = "full-frame"
-    clock.now += 10
+    clock.now += 25  # a new screen brings the German lesson forward after a third of lesson_every
     sampler.frames.append(frame(clock.now, 250))
     assert step(director)
+    assert brain.moments[0].trigger == "lesson"
     assert reads == ["full-frame"] and brain.moments[0].screen_text == ["LAP 2/3"]
     assert not step(director)  # nothing new: no decision, so no second read
     assert reads == ["full-frame"]
@@ -377,3 +373,102 @@ def test_old_mode_names_still_work():
     for old, new in (("chat", "comments"), ("subtitles", "comments"), ("some", "active")):
         director, *_ = rig(talk=old)
         assert director.level == new
+
+
+def test_asks_viewers_a_question_when_chat_is_quiet():
+    director, clock, sampler, inbox, brain, stage = rig(talk="comments", engage_every=90.0)
+    sampler.frames.append(frame(clock.now, 0))
+    assert director.trigger() is None  # nobody watching
+    inbox.viewers = 3
+    assert director.trigger() is None  # not yet: just started
+    clock.now += 91
+    assert step(director)
+    moment = brain.moments[-1]
+    assert moment.trigger == "engage" and moment.viewers == 3 and moment.ask
+    assert json.loads(user_text(moment))["viewers"] == 3
+    clock.now += 10
+    assert director.trigger() is None  # one question per interval
+
+
+def test_question_kinds_rotate_without_repeats():
+    director, *_ = rig()
+    from backseat.director import QUESTIONS
+    kinds = [director.next_question() for _ in QUESTIONS]
+    assert sorted(kinds) == sorted(QUESTIONS)
+
+
+def test_no_question_while_chat_is_lively():
+    director, clock, sampler, inbox, brain, stage = rig(talk="comments", engage_every=90.0)
+    sampler.frames.append(frame(clock.now, 0))
+    inbox.clock = clock
+    inbox.viewers = 5
+    clock.now += 100
+    inbox.add([ChatMessage("ann", "hi")])
+    inbox.drain()
+    clock.now += 20
+    assert director.trigger() is None
+
+
+def test_audience_falls_back_to_recent_chatters():
+    clock = Clock()
+    inbox = Inbox(clock=clock)
+    assert inbox.audience() == 0
+    inbox.add([ChatMessage("ann", "hi")])
+    assert inbox.audience() == 1
+    clock.now += 601
+    assert inbox.audience() == 0
+
+
+def test_parse_viewers():
+    from backseat.chat import parse_viewers
+    payload = {"actions": [{"updateViewershipAction": {"viewCount": {"videoViewCountRenderer": {
+        "viewCount": {"simpleText": "1,234 watching now"}, "originalViewCount": "1234", "isLive": True}}}}]}
+    assert parse_viewers(payload) == 1234
+    runs = {"videoViewCountRenderer": {"viewCount": {"runs": [{"text": "12"}, {"text": " watching now"}]}}}
+    assert parse_viewers(runs) == 12
+    assert parse_viewers({"actions": []}) is None
+    ended = {"videoViewCountRenderer": {"viewCount": {"simpleText": "25 views"}, "originalViewCount": "25"}}
+    assert parse_viewers(ended) is None  # a replay's total views are not viewers
+
+
+def test_german_lesson_in_active_mode_with_nobody_watching():
+    director, clock, sampler, inbox, brain, stage = rig(talk="active", lesson_every=60.0)
+    sampler.frames.append(frame(clock.now, 0))
+    director.seen = sampler.frames[-1].thumb
+    clock.now += 61
+    assert step(director)
+    moment = brain.moments[-1]
+    assert moment.trigger == "lesson" and moment.ask
+    assert json.loads(user_text(moment))["ask"] == moment.ask
+
+
+def test_viewers_are_asked_first_then_german_fills_the_gap():
+    director, clock, sampler, inbox, brain, _ = rig(talk="active", lesson_every=60.0, engage_every=90.0)
+    sampler.frames.append(frame(clock.now, 0))
+    director.seen = sampler.frames[-1].thumb
+    inbox.viewers = 2
+    clock.now += 91
+    assert director.trigger() == "engage"  # a viewer question is due: it wins
+    assert step(director)
+    clock.now += 61
+    assert director.trigger() == "lesson"  # they were just asked: German instead
+
+
+def test_new_screen_brings_the_lesson_forward():
+    director, clock, sampler, *_ = rig(talk="active", lesson_every=60.0)
+    sampler.frames.append(frame(clock.now, 0))
+    director.seen = sampler.frames[-1].thumb
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 250))
+    assert director.trigger() is None  # too soon even for a new screen
+    clock.now += 15
+    assert director.trigger() == "lesson"
+
+
+def test_no_german_lesson_outside_active():
+    director, clock, sampler, inbox, *_ = rig(talk="comments", lesson_every=60.0, engage_every=0)
+    sampler.frames.append(frame(clock.now, 0))
+    clock.now += 61
+    for level in ("comments", "lots"):
+        director.cfg.talk = level
+        assert director.trigger() != "lesson"

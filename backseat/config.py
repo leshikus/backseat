@@ -21,6 +21,7 @@ class Vision:
     obs_source: str = "auto"
     obs_host: str = "127.0.0.1"
     obs_port: int = 4455
+    obs_autostart: bool = True  # source "obs"/"auto": open OBS at launch if it isn't running (never closed by us)
     width: int = 768
     interval: float = 1.0
     ocr: bool = True  # read text on screen with Windows OCR; logged and passed to the model
@@ -41,6 +42,7 @@ class Brain:
     effort: str = "low"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3-vl:8b-instruct"
+    ollama_autostart: bool = True  # start `ollama serve` at launch if it isn't running; stopped again on exit
     frames_per_decision: int = 3
 
 
@@ -69,6 +71,8 @@ class Director:
     min_decision_interval: float = 6.0
     change_threshold: float = 0.08  # used by "lots"; "some" waits for 0.2, a cut to a new screen
     max_calls_per_hour: int = 360
+    lesson_every: float = 60.0  # "active": German phrase about the screen when no viewer question is due; 0 = never
+    engage_every: float = 90.0  # with viewers watching and chat quiet, ask them a question this often; 0 = never
     blocked_words: list[str] = field(default_factory=list)
 
 

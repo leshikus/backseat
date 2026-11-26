@@ -55,7 +55,10 @@ def test_respell_mode_never_uses_the_german_voice():
     from backseat.voice import EdgeVoice
     v = EdgeVoice(Voice(german_mode="respell"))
     line = add_translations("Genau, that was close. <de>Nur noch ein Zug</de>, then end turn.")
-    assert v.plan(line) == [("en", "Geh-now, exactly, that was close. Nur noch ein Zug, then end turn.")]
+    # Unknown German stays in the main voice too, as its own request so it is pronounced as German.
+    assert v.plan(line) == [("en", "Geh-now, exactly, that was close."), ("main-de", "Nur noch ein Zug,"),
+                            ("en", "then end turn.")]
+    assert all(lang != "de" for lang, _ in v.plan(line))
 
 
 def test_voice_mode_sends_all_german_to_the_german_voice():

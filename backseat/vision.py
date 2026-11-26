@@ -156,10 +156,14 @@ class Sampler:
         while True:
             try:
                 self.frames.append(await asyncio.to_thread(self._sample))
+                if failing:
+                    log.info("frame capture is back")
                 failing = False
             except Exception as exc:  # a capture hiccup must not end the show
                 if not failing:
-                    log.warning("frame capture failing: %s", exc)
+                    hint = (" (Windows blocks capture while a UAC prompt, the lock screen or sleep is showing;"
+                            " it resumes by itself)") if "BitBlt" in str(exc) else ""
+                    log.warning("frame capture failing: %s%s", exc, hint)
                 failing = True
             await asyncio.sleep(self.interval)
 

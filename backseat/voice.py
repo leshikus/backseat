@@ -59,14 +59,16 @@ class EdgeVoice:
     def plan(self, text: str) -> list[tuple[str, str]]:
         """Which voice says what. With german_mode = "respell", known phrases are spelled the way an
         English voice says them correctly ("Genau" -> "Geh-now") and stay inside the main voice's
-        sentence, so pitch and intonation match; the German voice is never used. A separate German
+        sentence, so pitch and intonation match; other German is a separate request to the same voice. A separate German
         voice gives every short phrase its own intonation: measured -2.9 to +4.2 semitones from Ava."""
         parts: list[tuple[str, str]] = []
         for lang, chunk in segments(text):
             if lang == "de" and self.german_mode == "respell":
-                # Known phrases get an English-voice spelling; anything else is read by the main voice
-                # as written. The German voice is used only in german_mode = "voice".
-                lang, chunk = "en", respell(chunk) or chunk
+                # Known phrases get an English-voice spelling and stay inside the main voice's sentence.
+                # Other German (lesson words like "das Schwert") is sent to the same multilingual main
+                # voice as a request of its own, so it hears German and pronounces it as German.
+                sounds = respell(chunk)
+                lang, chunk = ("en", sounds) if sounds is not None else ("main-de", chunk)
             if parts and parts[-1][0] == lang:
                 parts[-1] = (lang, f"{parts[-1][1]} {chunk}")
             else:
@@ -77,6 +79,7 @@ class EdgeVoice:
         parts = self.plan(text)
         clips = await asyncio.gather(*(
             self._one(chunk, self.german_voice, self.german_pitch()) if lang == "de" else self._one(chunk, self.voice)
+            # "en" and "main-de" both use the main voice; "main-de" is just its own request
             for lang, chunk in parts
         ))
         # Every Edge voice returns the same MP3 format, so the frames join into one playable clip.

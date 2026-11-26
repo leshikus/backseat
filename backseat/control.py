@@ -151,6 +151,7 @@ class Control:
             "talk": getattr(self.director, "level", None) or (self.cfg.director.talk if self.cfg else None),
             "openai_key": _masked(os.environ.get("OPENAI_API_KEY")),
             "watching": await self._watching_text(),
+            "viewers": getattr(getattr(self.director, "inbox", None), "viewers", None),
             "seen": getattr(self.director, "last_seen", ""),
             "reads": getattr(self.director, "last_reads", []),
             "notices": getattr(self.director, "last_notices", []),

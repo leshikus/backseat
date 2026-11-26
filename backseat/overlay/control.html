@@ -49,6 +49,8 @@
   <div class="card">
     <label>What she's watching</label>
     <p id="watching" class="sub" style="margin:0 0 10px"></p>
+    <label>Viewers</label>
+    <p id="viewers" class="sub" style="margin:0 0 10px"></p>
     <label>What she last saw</label>
     <p id="seen" class="sub" style="margin:0 0 10px"></p>
     <label>Words the model read</label>
@@ -118,6 +120,8 @@ function render() {
   const match = Object.entries(state.presets).find(([, v]) => v[0] === state.rate && v[1] === state.pitch);
   $("preset").value = match ? match[0] : "";
   $("watching").textContent = state.watching || "Unknown";
+  $("viewers").textContent = state.viewers == null ? "Not live, or unknown" :
+    state.viewers + " watching" + (state.viewers > 0 ? ": she asks them questions when chat is quiet" : "");
   $("seen").textContent = state.seen || "Nothing yet. She describes the screen each time she looks.";
   $("reads").textContent = (state.reads || []).join("  ·  ") || "—";
   $("notices").textContent = (state.notices || []).join("; ") || "—";

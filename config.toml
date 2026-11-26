@@ -18,6 +18,7 @@ monitor = 1
 obs_source = "auto"          # "auto" = the game/window/display capture in the live OBS scene; or a source name
 obs_host = "127.0.0.1"
 obs_port = 4455
+obs_autostart = true          # open OBS at launch if it isn't running; Backseat never closes it
 width = 768                   # frames are downscaled to this width before leaving the machine
 interval = 1.0                # seconds between samples
 ocr = true                    # active modes: read the screen text with Windows OCR before each decision
@@ -36,6 +37,7 @@ model = "claude-opus-5-5"     # for backend = "claude"; "claude-haiku-5-5" is ro
 effort = "low"
 ollama_url = "http://127.0.0.1:11434"
 ollama_model = "qwen3-vl:8b-instruct"   # the non-thinking variant: much faster for live commentary
+ollama_autostart = true       # start Ollama at launch if it isn't running (stopped on exit if Backseat started it)
 frames_per_decision = 3
 
 [voice]
@@ -62,10 +64,11 @@ sovits_text_lang = "en"
 # Mode (Ctrl+Alt+M cycles off -> comments -> active -> lots):
 #   "off":      completely muted: no voice, no model calls, no screen text reading
 #   "comments": reads chat and replies to comments aloud; hints on Ctrl+Alt+H; no screen text reading
-#   "active":   also big screen changes (new menu, loading, battle) and a check-in after 3 quiet minutes
+#   "active":   no game advice of her own: asks viewers for advice (engage_every) and otherwise
+#               teaches German about what is on screen (lesson_every; sooner on a new screen)
 #   "lots":     very active: every visible change, and fills silences after max_silence
 # The two active modes read the screen text (OCR) once, right before each decision.
-talk = "comments"
+talk = "active"
 tick = 0.5
 min_gap = 5.0                 # minimum silence between lines
 max_silence = 30.0            # "lots" only: look at the game at least this often
@@ -74,6 +77,8 @@ min_decision_interval = 6.0   # minimum seconds between model calls
 # Measured: 10% darker = 0.03, camera flip = 0.08-0.15, cut to a loading screen = 0.25.
 change_threshold = 0.08       # "lots" only; "some" waits for 0.2
 max_calls_per_hour = 360      # hard spending cap
+lesson_every = 60.0           # "active": a German phrase about the screen, translated, this often when no viewer question is due; 0 = never
+engage_every = 90.0           # viewers watching and chat quiet: ask them a question about the game this often; 0 = never
 blocked_words = []            # lines containing any of these are never spoken
 
 [server]

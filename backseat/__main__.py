@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import config as config_module
-from . import hotkey
+from . import hotkey, obs_launch, ollama
 from .brain import BrainFatal, make_brain
 from .chat import Inbox, YouTubeChat
 from .control import Control
@@ -37,10 +37,20 @@ def load_remembered_keys() -> None:
 
 
 async def main_async(cfg, config_path: str) -> None:
+    background = []  # keep references so these tasks aren't garbage-collected
+    if cfg.brain.ollama_autostart:
+        if cfg.brain.backend == "ollama":
+            await ollama.ensure_running(cfg.brain.ollama_url)  # needed before the brain check below
+        else:  # not needed yet, but ready if the brain is switched to Ollama on the control page
+            background.append(asyncio.create_task(ollama.ensure_running(cfg.brain.ollama_url)))
     brain = make_brain(cfg.brain, cfg.persona)
     await brain.check()
+    if cfg.brain.backend == "ollama":
+        background.append(asyncio.create_task(ollama.warm_up(cfg.brain.ollama_url, cfg.brain.ollama_model)))
     voice = make_voice(cfg.voice)
     stage = Stage(cfg.server.host, cfg.server.port)
+    if cfg.vision.obs_autostart and cfg.vision.source in ("obs", "auto"):
+        await obs_launch.ensure_running(cfg.vision.obs_host, cfg.vision.obs_port)
     source = make_source(cfg.vision)
     log.info("watching %s", await asyncio.to_thread(source.describe))
     sampler = Sampler(source, cfg.vision.width, cfg.vision.interval)
@@ -98,6 +108,8 @@ def main() -> int:
         return 1
     except KeyboardInterrupt:
         pass
+    finally:
+        ollama.stop_started()
     return 0
 
 

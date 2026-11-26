@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import time
 from collections import deque
 
@@ -14,6 +15,29 @@ from .safety import repeats, speech_allowed, spoken
 from .vision import difference, pick
 
 log = logging.getLogger(__name__)
+
+# Kinds of question she asks the viewers, taken in a shuffled rotation so two in a row are never alike.
+QUESTIONS = {
+    "what_next": "ask them what the player should do next, naming two or three concrete options you can see",
+    "this_or_that": "put one concrete choice on screen to them as this-or-that (build, unit, path, item, target)",
+    "judge_the_move": "ask whether the player's last move or choice was smart, or what they would have done instead",
+    "watch_out": "ask what the player should watch out for or prepare for in this situation",
+    "best_tip": "ask chat for their best tip for the situation on screen right now",
+    "build": "ask how they would set up, build or upgrade what is on screen (army, city, character, loadout)",
+    "predict": "ask them to predict what happens next if the player keeps going like this",
+    "experience": "ask if they have played this game, and their one piece of advice for a newcomer",
+}
+
+# German lessons about the screen ("active" mode, between viewer questions), in a shuffled rotation.
+LESSONS = {
+    "noun": "name one object, character or place on screen in German with its article (der, die, das), then in English",
+    "verb": "say in German what is happening or what the player is doing right now, as a short verb phrase, then in English",
+    "adjective": "describe one thing on screen with a German adjective (a colour, size or mood), then in English",
+    "plural": "name something on screen that appears more than once, giving the German singular and plural, then in English",
+    "number": "read one number on screen aloud in German, saying what it counts, then in English",
+    "sentence": "make one short, simple German sentence about the scene, then in English",
+    "ui": "translate one menu word, button or label you can read on screen into German, then in English",
+}
 
 
 class Director:
@@ -40,12 +64,19 @@ class Director:
         self.last_reads: list[str] = []
         self.last_notices: list[str] = []
         self.hint_requested = False
+        self.last_engage = now
+        self.questions: list[str] = []
+        self.last_lesson = now
+        self.lessons: list[str] = []
         self.previous_level = self.level if self.level != "off" else "comments"
 
     # mode -> (screen change that counts, seconds of quiet before a check-in); None = never.
     # Only the two active modes look at the screen text (OCR), and only right before deciding.
+    # "active" gives no game advice of its own: it asks viewers for advice, and otherwise teaches German
+    # (see wants_engagement and wants_lesson); a big screen change only brings the next lesson forward.
     LEVELS = {"off": (None, None), "comments": (None, None),
-              "active": (0.2, 180.0), "lots": ("config", "config")}
+              "active": (None, None), "lots": ("config", "config")}
+    NEW_SCREEN = 0.2  # a cut to a new screen (menu, loading, battle)
     ALIASES = {"some": "active", "muted": "off", "chat": "comments", "subtitles": "comments", "very-active": "lots"}
     READS_SCREEN = ("active", "lots")
 
@@ -97,6 +128,8 @@ class Director:
             return None
         if len(self.inbox):
             return "chat"
+        if self.wants_engagement(now):
+            return "engage"
         change, quiet = self.LEVELS[self.level]
         change = self.cfg.change_threshold if change == "config" else change
         quiet = self.cfg.max_silence if quiet == "config" else quiet
@@ -105,9 +138,43 @@ class Director:
             self.seen is None or difference(latest.thumb, self.seen) >= change
         ):
             return "scene"
+        if self.wants_lesson(now):
+            return "lesson"
         if quiet is not None and now - max(self.last_spoke, self.last_quiet_check) >= quiet:
             return "silence"
         return None
+
+    def wants_engagement(self, now: float) -> bool:
+        """People are watching and chat has been quiet: time to ask them something."""
+        every = self.cfg.engage_every
+        if not every or self.inbox.audience() <= 0:
+            return False
+        last_chat = getattr(self.inbox, "last_message", float("-inf"))
+        return now - self.last_engage >= every and now - last_chat >= every / 2
+
+    def next_question(self) -> str:
+        if not self.questions:
+            self.questions = random.sample(list(QUESTIONS), len(QUESTIONS))
+        return self.questions.pop()
+
+    def wants_lesson(self, now: float) -> bool:
+        """Active mode, when there's no one to ask or they were just asked: German about the screen.
+        Checked after wants_engagement, so a due viewer question always comes first. A new screen
+        brings the lesson forward, since it has new things to name."""
+        every = self.cfg.lesson_every
+        if not every or self.level != "active":
+            return False
+        waited = now - self.last_lesson
+        if waited >= every:
+            return True
+        latest = self.sampler.latest()
+        new_screen = latest is not None and self.seen is not None and             difference(latest.thumb, self.seen) >= self.NEW_SCREEN
+        return new_screen and waited >= every / 3
+
+    def next_lesson(self) -> str:
+        if not self.lessons:
+            self.lessons = random.sample(list(LESSONS), len(LESSONS))
+        return self.lessons.pop()
 
     async def step(self) -> bool:
         """One pass of the loop. Returns True if a line was spoken."""
@@ -129,6 +196,17 @@ class Director:
         self.calls.append(now)
         chat = self.inbox.drain()
         self.hint_requested = False
+        ask = ""
+        if trigger == "engage":
+            self.last_engage = now
+            kind = self.next_question()
+            ask = QUESTIONS[kind]
+            log.info("[engage] %d watching, asking: %s", self.inbox.audience(), kind)
+        elif trigger == "lesson":
+            self.last_lesson = now
+            kind = self.next_lesson()
+            ask = LESSONS[kind]
+            log.info("[lesson] %d watching, German: %s", self.inbox.audience(), kind)
         # Read the screen text only now, right before deciding, and only in the active modes.
         screen_text: list[str] = []
         if level in self.READS_SCREEN and self.reader is not None:
@@ -137,7 +215,8 @@ class Director:
             if report is not None:
                 await report(getattr(self.sampler, "latest_full", None), screen_text)
         self.last_screen_text = screen_text
-        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text))
+        decision = await self.brain.decide(Moment(frames, chat, list(self.recent), trigger, screen_text,
+                                                  viewers=self.inbox.audience(), ask=ask))
         if decision.seen:
             self.last_seen = decision.seen
             log.info("[%s] sees: %s", trigger, decision.seen)
@@ -157,7 +236,7 @@ class Director:
         if not speech_allowed(text, self.cfg.blocked_words):
             log.warning("[%s] line blocked by filter: %r", trigger, text)
             return False
-        look = "chat" if trigger == "chat" else None
+        look = "chat" if trigger in ("chat", "engage") else None
         self.recent.append(text)
         if muted:  # still answer viewers, as silent subtitles; no voice is made or played
             log.info("[%s] (%s, muted: subtitles only) %s", trigger, decision.emotion, text)

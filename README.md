@@ -25,7 +25,7 @@ $env:OPENAI_API_KEY = "..."
 
 Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.
 
-Start it with `.venv\Scripts\python -m backseat` (add `--brain ollama` to run locally without an API key). Talk level, voice speed, pitch, presets, brain and OpenAI key are at `http://127.0.0.1:8765/control`; open that in a normal browser, not in OBS.
+Start it with `.venv\Scripts\python -m backseat` (add `--brain ollama` to run locally without an API key). At launch it starts OBS if it isn't open (`vision.obs_autostart`; Backseat never closes it) and starts Ollama in the background if it isn't running (`brain.ollama_autostart`), so switching to the local brain is instant; with `--brain ollama` it also preloads the model. An Ollama that Backseat started is stopped again when Backseat exits. Talk level, voice speed, pitch, presets, brain and OpenAI key are at `http://127.0.0.1:8765/control`; open that in a normal browser, not in OBS.
 
 In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
@@ -34,11 +34,15 @@ In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Contro
 | Level | Voice | What she does |
 |---|---|---|
 | Off | none | Nothing: no voice, no subtitles, no model calls |
-| Subtitles | none | Answers chat (and hint requests) as silent subtitles |
-| Chat (default) | yes | Answers chat, reacts to game events in the screen text, hints on Ctrl+Alt+H |
-| Active | yes | Also big screen changes, and a check-in after 3 quiet minutes |
+| Comments (default) | yes | Answers chat; hints on Ctrl+Alt+H; asks viewers questions when chat is quiet |
+| Active | yes | Gives no game advice of her own: asks viewers for advice, and otherwise teaches you German about the screen |
+| Very active | yes | Comments on every visible change and fills silences (the `lots` setting) |
 
-**Ctrl+Alt+M** cycles Off → Subtitles → Chat → Active from anywhere, even in a game. **Ctrl+Alt+H** asks for a strategy hint. For buttons inside OBS, add `http://127.0.0.1:8765/mute` under **Docks → Custom Browser Docks**. `talk = "lots"` in `config.toml` comments on every change.
+When the stream has viewers (YouTube's "watching now" count, or anyone who chatted in the last 10 minutes) and chat has been quiet, she asks them a question about the game every `director.engage_every` seconds (90 by default, `0` turns it off), in every mode except Off. The questions ask for their game advice, never giving hers, and the kind rotates: what should the player do next, this or that, was that move smart, what to watch out for, best tip, how would you build this, what happens next, your advice for a newcomer.
+
+In Active mode, game advice comes from the viewers, not from her: when a viewer question is due she asks them what the player should do. With no viewers, or when she has just asked them, she turns German teacher every `director.lesson_every` seconds (60 by default, sooner on a new screen; `0` turns it off): a simple German phrase about something on screen, then its English translation, such as "Das Schwert. The sword. Er zieht das Schwert. He draws the sword." The kind rotates: a noun with its article, a verb for what is happening, an adjective, a plural, a number, a short sentence, a menu word. Lesson German is spoken by the same Ava voice in a request of its own, so it is pronounced as German. Chat answers and Ctrl+Alt+H still give advice, because someone asked.
+
+**Ctrl+Alt+M** cycles Off → Comments → Active → Very active from anywhere, even in a game. **Ctrl+Alt+H** asks for a strategy hint. For buttons inside OBS, add `http://127.0.0.1:8765/mute` under **Docks → Custom Browser Docks**. `talk = "lots"` in `config.toml` comments on every change.
 
 ### Kibi on your desktop
 
