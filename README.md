@@ -40,7 +40,7 @@ In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Contro
 
 When the stream has viewers (YouTube's "watching now" count, or anyone who chatted in the last 10 minutes) and chat has been quiet, she asks them a question about the game every `director.engage_every` seconds (90 by default, `0` turns it off), in every mode except Off. The questions ask for their game advice, never giving hers, and the kind rotates: what should the player do next, this or that, was that move smart, what to watch out for, best tip, how would you build this, what happens next, your advice for a newcomer. With only one person watching, which may just be you checking the stream, she asks once and then waits: no more questions until someone chats or a second viewer arrives.
 
-In Active mode, game advice comes from the viewers, not from her: when a viewer question is due she asks them what the player should do. With no viewers, or when she has just asked them, she turns German teacher every `director.lesson_every` seconds (240 by default, sooner on a new screen; `0` turns it off): a German phrase about something on screen, then its English translation, such as "Das Schwert. The sword. Er zieht das Schwert. He draws the sword." How hard the German is comes from `director.lesson_level`, a CEFR level from `A1` (beginner: single words, present tense) to `C1` (advanced, idiomatic); the default `A2` adds short everyday sentences, the perfect tense, separable and modal verbs. The kind rotates: a noun with its article, a verb for what is happening, an adjective, a plural, a number, a short sentence, a menu word. Lesson German is spoken by the same Ava voice in a request of its own, so it is pronounced as German. Chat answers and Ctrl+Alt+H still give advice, because someone asked.
+In Active mode, game advice comes from the viewers, not from her: when a viewer question is due she asks them what the player should do. With no viewers, or when she has just asked them, she turns German teacher (the `german` plugin) every `plugins.german.every` seconds (240 by default, sooner on a new screen; `0` turns it off): a German phrase about something on screen, then its English translation, such as "Das Schwert. The sword. Er zieht das Schwert. He draws the sword." How hard the German is comes from `plugins.german.level`, a CEFR level from `A1` (beginner: single words, present tense) to `C1` (advanced, idiomatic); the default `A2` adds short everyday sentences, the perfect tense, separable and modal verbs. The kind rotates: a noun with its article, a verb for what is happening, an adjective, a plural, a number, a short sentence, a menu word. Lesson German is spoken by the same Ava voice in a request of its own, so it is pronounced as German. Chat answers and Ctrl+Alt+H still give advice, because someone asked.
 
 **Ctrl+Alt+M** cycles Off → Comments → Active → Very active from anywhere, even in a game. **Ctrl+Alt+H** asks for a strategy hint. For buttons inside OBS, add `http://127.0.0.1:8765/mute` under **Docks → Custom Browser Docks**. `talk = "lots"` in `config.toml` comments on every change.
 
@@ -65,6 +65,25 @@ Ask ChatGPT about the game in your browser, and she retells the useful part of i
 3. On chatgpt.com, open the chat or project you use for the game and click the **Backseat: off** badge in the bottom right to turn it on. In a project, the switch covers all its chats. Other chats are never sent.
 
 Only replies written while the tab is open are sent, never old ones. She skips replies while she is Off, and forgets any reply she couldn't retell within 10 minutes.
+
+## Plugins
+
+Optional features are plugins, switched on in `config.toml` under `[plugins]`, each with its own `[plugins.<name>]` settings:
+
+```toml
+[plugins]
+enabled = ["chatgpt", "german", "live_reminder", "regulars", "followup"]
+```
+
+| Plugin | What it does |
+|---|---|
+| `chatgpt` | Retells the replies you get from ChatGPT in your browser (see above) |
+| `german` | Active mode: a German phrase about the screen between viewer questions |
+| `live_reminder` | Says out loud when OBS is not streaming: first after `first_after` seconds off air, then every `every` seconds. Needs the OBS WebSocket server. You hear her only if her audio reaches you while off air (OBS audio monitoring, or the desktop window) |
+| `regulars` | Remembers viewers across streams in `data/viewers.json`, on this PC only: welcomes regulars back by name and recalls notes, such as advice they gave. A viewer who types `!forget` is removed |
+| `followup` | After she asks chat for advice, she comes back a minute later and says whether the player followed it and how it went, crediting the viewer by name |
+
+A plugin is a class in `backseat/plugins/` with optional hooks: its own triggers (`wants`, `prepare`), system-prompt rules (`prompt`), extra context for the model (`context`), chat (`on_chat`), a veto on lines (`accept`), what she said (`spoke`), web routes, and a background task (`run`). Register it in `REGISTRY` in `backseat/plugins/__init__.py`.
 
 ## Options
 

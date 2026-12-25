@@ -65,7 +65,7 @@ sovits_text_lang = "en"
 #   "off":      completely muted: no voice, no model calls, no screen text reading
 #   "comments": reads chat and replies to comments aloud; hints on Ctrl+Alt+H; no screen text reading
 #   "active":   no game advice of her own: asks viewers for advice (engage_every) and otherwise
-#               teaches German about what is on screen (lesson_every; sooner on a new screen)
+#               teaches German about what is on screen (the "german" plugin below)
 #   "lots":     very active: every visible change, and fills silences after max_silence
 # The two active modes read the screen text (OCR) once, right before each decision.
 talk = "active"
@@ -77,8 +77,6 @@ min_decision_interval = 6.0   # minimum seconds between model calls
 # Measured: 10% darker = 0.03, camera flip = 0.08-0.15, cut to a loading screen = 0.25.
 change_threshold = 0.08       # "lots" only; "some" waits for 0.2
 max_calls_per_hour = 360      # hard spending cap
-lesson_every = 240.0          # "active": a German phrase about the screen, translated, this often when no viewer question is due; 0 = never
-lesson_level = "A2"           # how hard lesson German is, by CEFR level: "A1" (beginner), "A2", "B1", "B2", "C1" (advanced)
 engage_every = 90.0           # viewers watching and chat quiet: ask them a question about the game this often; 0 = never
 blocked_words = []            # lines containing any of these are never spoken
 
@@ -87,3 +85,28 @@ host = "127.0.0.1"
 port = 8765
 mute_hotkey = "ctrl+alt+m"     # press anywhere, even in a game, to cycle off/comments/active/lots; "" turns it off
 hint_hotkey = "ctrl+alt+h"     # press anywhere to get her best strategy hint right now
+
+[plugins]
+# Optional features. Available: "chatgpt", "german", "live_reminder", "regulars", "followup".
+enabled = ["chatgpt", "german"]
+
+[plugins.german]
+# "active" mode: a German phrase about the screen, translated, when no viewer question is due
+every = 240.0                 # seconds between lessons (sooner on a new screen); 0 = never
+level = "A2"                  # CEFR level: "A1" (beginner), "A2", "B1", "B2", "C1" (advanced)
+
+[plugins.live_reminder]
+# Says out loud when OBS is not streaming (needs the OBS WebSocket server on)
+first_after = 60.0            # seconds off air before the first reminder
+every = 300.0                 # then this often while still off air; 0 = only once
+
+[plugins.regulars]
+# Remembers viewers across streams in this file, on this PC only; a viewer typing !forget is removed
+file = "data/viewers.json"
+welcome_new = true            # also welcome first-time chatters
+
+[plugins.followup]
+# After she asks chat for advice, she checks later whether the player followed it and credits the viewer
+answer_window = 180.0         # chat this soon after her question counts as an answer
+check_after = 60.0            # look how it went this long after the answer
+give_up = 600.0               # forget answers not followed up by then

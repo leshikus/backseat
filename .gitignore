@@ -6,3 +6,4 @@ logs/
 .env
 voice-samples/
 .advice-token
+data/

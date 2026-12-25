@@ -22,10 +22,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["backseat"]
+packages = ["backseat", "backseat.plugins"]
 
 [tool.setuptools.package-data]
-backseat = ["overlay/*", "ocr.ps1", "chatgpt.*.js"]
+backseat = ["overlay/*", "ocr.ps1"]
+"backseat.plugins" = ["chatgpt.*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

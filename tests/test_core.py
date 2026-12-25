@@ -64,11 +64,16 @@ def frame(ts, shade=0):
     return Frame(ts, b"jpg", thumb(shade))
 
 
-def rig(decision=Decision(True, "Nice jump!", "happy"), **overrides):
+def rig(decision=Decision(True, "Nice jump!", "happy"), plugins=None, **overrides):
+    from backseat.plugins.chatgpt import ChatGPT
+    from backseat.plugins.german import German
     clock, sampler, inbox = Clock(), Sampler(), Inbox()
     brain, stage = Brain(decision), Stage()
+    german = {k: overrides.pop(f"lesson_{k}") for k in ("every", "level") if f"lesson_{k}" in overrides}
     cfg = DirectorConfig(**{"talk": "lots", **overrides})  # most tests exercise every trigger
-    director = Director(cfg, sampler, inbox, brain, Voice(), stage, clock=clock)
+    if plugins is None:
+        plugins = [ChatGPT(), German(german)]
+    director = Director(cfg, sampler, inbox, brain, Voice(), stage, clock=clock, plugins=plugins)
     director.seen = thumb(0)  # as if the model already looked at a dark screen
     return director, clock, sampler, inbox, brain, stage
 

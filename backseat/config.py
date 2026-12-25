@@ -72,8 +72,6 @@ class Director:
     change_threshold: float = 0.08  # used by "lots"; "some" waits for 0.2, a cut to a new screen
     max_calls_per_hour: int = 360
     engage_every: float = 90.0  # with viewers watching and chat quiet, ask them a question this often; 0 = never
-    lesson_every: float = 240.0  # "active": German phrase about the screen when no viewer question is due; 0 = never
-    lesson_level: str = "A2"  # how hard lesson German is: "A1" (beginner) to "C1" (advanced)
     blocked_words: list[str] = field(default_factory=list)
 
 
@@ -86,6 +84,16 @@ class Server:
 
 
 @dataclass
+class Plugins:
+    enabled: list[str] = field(default_factory=lambda: ["chatgpt", "german"])
+    settings: dict = field(default_factory=dict)  # plugin name -> its [plugins.<name>] table
+
+
+# Old [director] keys that now belong to a plugin: (plugin, its key)
+MOVED = {"lesson_every": ("german", "every"), "lesson_level": ("german", "level")}
+
+
+@dataclass
 class Config:
     persona: Persona = field(default_factory=Persona)
     vision: Vision = field(default_factory=Vision)
@@ -94,6 +102,7 @@ class Config:
     voice: Voice = field(default_factory=Voice)
     director: Director = field(default_factory=Director)
     server: Server = field(default_factory=Server)
+    plugins: Plugins = field(default_factory=Plugins)
 
 
 def load(path: str | Path) -> Config:
@@ -102,11 +111,24 @@ def load(path: str | Path) -> Config:
     cfg = Config()
     sections = {f.name for f in fields(Config)}
     for section, values in raw.items():
+        if section == "plugins":
+            values = dict(values)
+            if "enabled" in values:
+                cfg.plugins.enabled = list(values.pop("enabled"))
+            for name, table in values.items():
+                if not isinstance(table, dict):
+                    raise ValueError(f"unknown config key plugins.{name}")
+                cfg.plugins.settings.setdefault(name, {}).update(table)
+            continue
         if section not in sections:
             raise ValueError(f"unknown config section [{section}]")
         target = getattr(cfg, section)
         known = {f.name for f in fields(target)}
         for key, value in values.items():
+            if section == "director" and key in MOVED:  # still read from configs written before plugins
+                plugin, new_key = MOVED[key]
+                cfg.plugins.settings.setdefault(plugin, {}).setdefault(new_key, value)
+                continue
             if key not in known:
                 raise ValueError(f"unknown config key {section}.{key}")
             setattr(target, key, value)

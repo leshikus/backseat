@@ -3,7 +3,7 @@ import asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from backseat.advice import AdviceInbox, load_token
+from backseat.plugins.chatgpt import AdviceInbox, ChatGPT, load_token
 from backseat.brain import user_text, Moment
 from backseat.safety import clean_reply
 from test_core import frame, rig, step
@@ -14,21 +14,21 @@ def test_chatgpt_reply_is_retold_without_screenshots_or_ocr():
     for i in range(5):
         sampler.frames.append(frame(clock.now - i))
     clock.now += 100
-    assert director.add_advice("best build for a monk?", "Go Invoker: Ice Strike, Tempest Flurry.")
+    assert director.plugin("chatgpt").add_advice("best build for a monk?", "Go Invoker: Ice Strike, Tempest Flurry.")
     assert director.trigger() == "advice"
     assert step(director)
     moment = brain.moments[0]
     assert moment.trigger == "advice" and moment.frames == []
     assert "Ice Strike" in moment.ask  # the reply itself is in the instruction a small model follows
-    assert moment.advice == {"question": "best build for a monk?", "answer": "Go Invoker: Ice Strike, Tempest Flurry."}
+    assert moment.extra["advice"] == {"question": "best build for a monk?", "answer": "Go Invoker: Ice Strike, Tempest Flurry."}
     assert "link" in moment.ask and stage.lines
-    assert not director.advice  # retold once
+    assert not director.plugin("chatgpt").advice  # retold once
 
 
 def test_advice_works_before_the_first_frame_and_waits_for_viewers_first():
     director, clock, _, inbox, brain, _ = rig(talk="comments")
     clock.now += 100
-    director.add_advice("q", "a tip")
+    director.plugin("chatgpt").add_advice("q", "a tip")
     from backseat.chat import ChatMessage
     inbox.add([ChatMessage("ann", "hi")])
     assert director.trigger() == "chat"
@@ -39,16 +39,16 @@ def test_advice_works_before_the_first_frame_and_waits_for_viewers_first():
 
 def test_advice_is_refused_when_off_and_forgotten_when_stale():
     director, clock, *_ = rig(talk="off")
-    assert not director.add_advice("q", "a")
+    assert not director.plugin("chatgpt").add_advice("q", "a")
     director, clock, *_ = rig(talk="comments")
     clock.now += 100
-    director.add_advice("q", "a")
-    clock.now += director.ADVICE_FRESH + 1
-    assert director.trigger() is None and not director.advice
+    director.plugin("chatgpt").add_advice("q", "a")
+    clock.now += ChatGPT.FRESH + 1
+    assert director.trigger() is None and not director.plugin("chatgpt").advice
 
 
 def test_advice_reaches_the_model_as_data():
-    text = user_text(Moment([], [], [], "advice", advice={"question": "q", "answer": "a"}))
+    text = user_text(Moment([], [], [], "advice", extra={"advice": {"question": "q", "answer": "a"}}))
     assert '"advice": {"question": "q", "answer": "a"}' in text
 
 

@@ -9,8 +9,7 @@ import sys
 from pathlib import Path
 
 from . import config as config_module
-from . import hotkey, obs_launch, ollama
-from .advice import AdviceInbox, load_token
+from . import hotkey, obs_launch, ollama, plugins as plugin_module
 from .brain import BrainFatal, make_brain
 from .chat import Inbox, YouTubeChat
 from .control import Control
@@ -44,7 +43,8 @@ async def main_async(cfg, config_path: str) -> None:
             await ollama.ensure_running(cfg.brain.ollama_url)  # needed before the brain check below
         else:  # not needed yet, but ready if the brain is switched to Ollama on the control page
             background.append(asyncio.create_task(ollama.ensure_running(cfg.brain.ollama_url)))
-    brain = make_brain(cfg.brain, cfg.persona)
+    plugins = plugin_module.load(cfg.plugins.enabled, cfg.plugins.settings, cfg)
+    brain = make_brain(cfg.brain, cfg.persona, plugin_module.prompt_rules(plugins))
     await brain.check()
     if cfg.brain.backend == "ollama":
         background.append(asyncio.create_task(ollama.warm_up(cfg.brain.ollama_url, cfg.brain.ollama_model)))
@@ -60,19 +60,19 @@ async def main_async(cfg, config_path: str) -> None:
     if reader and not await reader.start():
         reader = None
     director = Director(cfg.director, sampler, inbox, brain, voice, stage,
-                        cfg.brain.frames_per_decision, reader=reader)
-    advice = AdviceInbox(director, stage.url, load_token())
-    stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes() + advice.routes()
+                        cfg.brain.frames_per_decision, reader=reader, plugins=plugins)
+    stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes()
+    for plugin in plugins:
+        stage.extra_routes += plugin.routes(stage.url)
     await stage.start()
     log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
     log.info("controls for you: %scontrol   mute button for an OBS dock: %smute", stage.url, stage.url)
-    log.info("ChatGPT replies: with Tampermonkey, open %s to install the helper", advice.install_url)
     loop = asyncio.get_running_loop()
     hotkey.start(cfg.server.mute_hotkey, lambda: loop.create_task(director.cycle_level()), loop,
                  "cycle the mode: off, comments, active, very active")
     hotkey.start(cfg.server.hint_hotkey, director.request_hint, loop, "ask her for a strategy hint")
     await director.set_level(director.level)  # Off and Subtitles start with the voice silenced
-    tasks = [sampler.run(), director.run()]
+    tasks = [sampler.run(), director.run(), *(p.run() for p in plugins)]
     if cfg.chat.source == "youtube":
         tasks.append(YouTubeChat(cfg.chat.video, inbox).run())
     try:
@@ -80,6 +80,8 @@ async def main_async(cfg, config_path: str) -> None:
     finally:
         if reader:
             await reader.close()
+        for plugin in plugins:
+            await plugin.close()
 
 
 def main() -> int:

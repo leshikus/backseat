@@ -200,7 +200,8 @@ class Control:
     async def _switch(self, backend: str) -> None:
         """Build and check a new brain; swap it in only if it works."""
         brain_cfg = dataclasses.replace(self.cfg.brain, backend=backend)
-        brain = make_brain(brain_cfg, self.cfg.persona)
+        rules = getattr(getattr(self.director, "brain", None), "rules", ())  # the plugins' prompt lines
+        brain = make_brain(brain_cfg, self.cfg.persona, rules)
         await brain.check()
         self.director.brain = brain
         self.cfg.brain.backend = backend
@@ -230,7 +231,7 @@ class Control:
         self.cfg.persona.style = style
         brain = getattr(self.director, "brain", None)
         if brain is not None and hasattr(brain, "system"):
-            brain.system = system_prompt(self.cfg.persona)  # takes effect on her next look
+            brain.system = system_prompt(self.cfg.persona, getattr(brain, "rules", ()))  # takes effect on her next look
         save_setting(self.config_path, "persona", "style", style)
         log.info("commentary style is now %s", style)
         return web.json_response({"ok": True, **await self._snapshot()})
