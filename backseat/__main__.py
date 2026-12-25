@@ -1,4 +1,4 @@
-﻿"""Entry point: python -m backseat [--config config.toml] [--video URL]"""
+﻿"""Entry point: python -m backseat [--config config.toml] [--video URL] [--local [MODEL]]"""
 from __future__ import annotations
 
 import argparse
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import config as config_module
 from . import hotkey, obs_launch, ollama
+from .advice import AdviceInbox, load_token
 from .brain import BrainFatal, make_brain
 from .chat import Inbox, YouTubeChat
 from .control import Control
@@ -60,10 +61,12 @@ async def main_async(cfg, config_path: str) -> None:
         reader = None
     director = Director(cfg.director, sampler, inbox, brain, voice, stage,
                         cfg.brain.frames_per_decision, reader=reader)
-    stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes()
+    advice = AdviceInbox(director, stage.url, load_token())
+    stage.extra_routes = Control(stage, voice, config_path, director, cfg).routes() + advice.routes()
     await stage.start()
     log.info("overlay for OBS:  %s  (add ?face=0 to hide the face)", stage.url)
     log.info("controls for you: %scontrol   mute button for an OBS dock: %smute", stage.url, stage.url)
+    log.info("ChatGPT replies: with Tampermonkey, open %s to install the helper", advice.install_url)
     loop = asyncio.get_running_loop()
     hotkey.start(cfg.server.mute_hotkey, lambda: loop.create_task(director.cycle_level()), loop,
                  "cycle the mode: off, comments, active, very active")
@@ -85,6 +88,9 @@ def main() -> int:
     parser.add_argument("--video", help="YouTube URL, video id or @handle; turns chat on")
     parser.add_argument("--brain", choices=["openai", "claude", "ollama", "fake"],
                         help="override brain.backend, e.g. --brain ollama to run locally without a key")
+    parser.add_argument("--local", nargs="?", const="", metavar="MODEL",
+                        help="use a local Ollama model for the brain (no key, no API bill); "
+                             "optionally name the model, e.g. --local gemma4:12b (default: brain.ollama_model)")
     args = parser.parse_args()
     # Log to stdout (the console window) and to logs/backseat.log, so it can be watched live and read later.
     Path("logs").mkdir(exist_ok=True)
@@ -101,6 +107,10 @@ def main() -> int:
         cfg.chat.source, cfg.chat.video = "youtube", args.video
     if args.brain:
         cfg.brain.backend = args.brain
+    if args.local is not None:
+        cfg.brain.backend = "ollama"
+        if args.local:
+            cfg.brain.ollama_model = args.local
     try:
         asyncio.run(main_async(cfg, args.config))
     except BrainFatal as exc:
@@ -110,6 +120,7 @@ def main() -> int:
         pass
     finally:
         ollama.stop_started()
+        obs_launch.close_started()
     return 0
 
 

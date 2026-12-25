@@ -3,7 +3,7 @@ import json
 
 from PIL import Image
 
-from backseat.brain import Decision, Moment, parse_decision, user_text
+from backseat.brain import Decision, Moment, has_model, parse_decision, user_text
 from backseat.chat import ChatMessage, Inbox, parse_actions
 from backseat.config import Director as DirectorConfig
 from backseat.director import Director
@@ -178,7 +178,7 @@ def test_blocked_line_is_never_spoken():
 def test_stage_directions_and_emoji_are_not_read_aloud():
     from backseat.safety import spoken
     assert spoken("Na ja? *giggles* Wunderbar! 😄 [laughs]") == "Na ja? Wunderbar!"
-    assert spoken("One. Two. Three. Four.") == "One. Two. Three."
+    assert spoken("One. Two. Three. Four.") == "One. Two."
 
 
 def test_repeated_and_grown_lines_are_caught():
@@ -342,7 +342,7 @@ def test_comments_mode_ignores_the_screen_and_never_reads_it():
 
 def test_active_modes_read_the_screen_once_right_before_deciding():
     from types import SimpleNamespace
-    director, clock, sampler, _, brain, _ = rig(talk="active")
+    director, clock, sampler, _, brain, _ = rig(talk="active", lesson_every=60.0)
     reads = []
 
     async def read(image):
@@ -388,6 +388,24 @@ def test_asks_viewers_a_question_when_chat_is_quiet():
     assert json.loads(user_text(moment))["viewers"] == 3
     clock.now += 10
     assert director.trigger() is None  # one question per interval
+
+
+def test_lone_viewer_is_asked_once_until_someone_answers():
+    director, clock, sampler, inbox, brain, stage = rig(talk="comments", engage_every=90.0)
+    sampler.frames.append(frame(clock.now, 0))
+    inbox.clock = clock
+    inbox.viewers = 1
+    clock.now += 91
+    assert step(director) and brain.moments[-1].trigger == "engage"
+    clock.now += 500
+    assert director.trigger() is None  # unanswered, and it may only be the streamer watching
+    inbox.viewers = 2
+    assert director.trigger() == "engage"  # someone else tuned in
+    inbox.viewers = 1
+    inbox.add([ChatMessage("ann", "go left")])
+    inbox.drain()
+    clock.now += 50
+    assert director.trigger() == "engage"  # they answered: questions resume once chat is quiet again
 
 
 def test_question_kinds_rotate_without_repeats():
@@ -442,6 +460,16 @@ def test_german_lesson_in_active_mode_with_nobody_watching():
     assert json.loads(user_text(moment))["ask"] == moment.ask
 
 
+def test_lesson_level_sets_how_hard_the_german_is():
+    for level, marker in (("A1", "(A1)"), ("b1", "(B1)"), ("nonsense", "(A2)")):
+        director, clock, sampler, inbox, brain, stage = rig(talk="active", lesson_every=60.0, lesson_level=level)
+        sampler.frames.append(frame(clock.now, 0))
+        director.seen = sampler.frames[-1].thumb
+        clock.now += 61
+        assert step(director)
+        assert marker in brain.moments[-1].ask
+
+
 def test_viewers_are_asked_first_then_german_fills_the_gap():
     director, clock, sampler, inbox, brain, _ = rig(talk="active", lesson_every=60.0, engage_every=90.0)
     sampler.frames.append(frame(clock.now, 0))
@@ -472,3 +500,126 @@ def test_no_german_lesson_outside_active():
     for level in ("comments", "lots"):
         director.cfg.talk = level
         assert director.trigger() != "lesson"
+
+
+def test_voice_failure_still_shows_the_line_as_subtitles():
+    director, clock, sampler, _, _, stage = rig()
+
+    class BrokenVoice:
+        async def synthesize(self, text):
+            raise RuntimeError("no audio")
+
+    director.voice = BrokenVoice()
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 200))
+    assert step(director)
+    assert stage.lines == ["Nice jump!"] and stage.audio == [None]
+
+
+def test_edge_voice_retries_when_the_service_sends_no_audio(monkeypatch):
+    import edge_tts
+
+    from backseat.config import Voice as VoiceConfig
+    from backseat.voice import EdgeVoice
+
+    calls = []
+
+    class Flaky:
+        def __init__(self, text, voice, rate, pitch):
+            calls.append(text)
+
+        async def stream(self):
+            if len(calls) == 1:
+                raise edge_tts.exceptions.NoAudioReceived("no audio")
+            yield {"type": "audio", "data": b"mp3"}
+
+    monkeypatch.setattr(edge_tts, "Communicate", Flaky)
+
+    async def no_wait(_):
+        pass
+
+    monkeypatch.setattr("backseat.voice.asyncio.sleep", no_wait)
+    assert asyncio.run(EdgeVoice(VoiceConfig())._one("Hallo", "v")) == b"mp3"
+    assert calls == ["Hallo", "Hallo"]
+
+
+def test_ollama_model_matches_with_or_without_latest_tag():
+    downloaded = ["gemma4:12b", "llava:latest"]
+    assert has_model(downloaded, "gemma4:12b")
+    assert has_model(downloaded, "llava")
+    assert not has_model(downloaded, "gemma4")
+    assert not has_model(downloaded, "qwen3-vl:8b")
+
+
+def test_speak_as_a_string_is_not_taken_for_true():
+    assert parse_decision('{"speak": "false", "text": "hi", "emotion": "happy"}').speak is False
+    assert parse_decision('{"speak": true, "text": 5, "emotion": "happy"}').speak is False
+
+
+def test_viewers_are_answered_before_the_first_frame_arrives():
+    director, clock, sampler, inbox, brain, stage = rig()
+    clock.now += 10
+    inbox.add([ChatMessage("Ann", "hello!")])
+    assert step(director)
+    assert brain.moments[0].frames == [] and brain.moments[0].trigger == "chat"
+
+
+def test_screen_comments_wait_for_the_first_frame():
+    director, clock, sampler, inbox, brain, stage = rig()
+    clock.now += 1000
+    assert not step(director) and brain.moments == []
+
+
+def test_failing_ocr_report_does_not_cost_the_answer():
+    from types import SimpleNamespace
+    director, clock, sampler, inbox, brain, stage = rig(talk="active")
+
+    async def read(image):
+        return ["HP 3"]
+
+    async def report(image, lines):
+        raise OSError("disk full")
+
+    director.reader = SimpleNamespace(read=read, report=report)
+    clock.now += 10
+    sampler.frames.append(frame(clock.now, 0))
+    inbox.add([ChatMessage("Ann", "what now?")])
+    assert step(director)
+    assert stage.lines == ["Nice jump!"]
+
+
+def test_a_lesson_that_teaches_the_same_word_again_is_dropped_and_the_next_ask_lists_it():
+    director, clock, sampler, inbox, brain, stage = rig(talk="active", lesson_every=60.0)
+    brain.decision = Decision(True, "<de>Ich kann die Kamera drehen.</de> I can turn the camera.", "happy")
+    clock.now += 61
+    sampler.frames.append(frame(clock.now))
+    assert step(director)
+    brain.decision = Decision(True, "<de>Die Kamera ist neu.</de> The camera is new.", "happy")
+    clock.now += 61
+    assert not step(director)  # "kamera" again
+    assert "avoid these words: drehen, kamera" in brain.moments[-1].ask
+    assert stage.lines == ["Ich kann die Kamera drehen. I can turn the camera."]
+
+
+def test_a_lesson_is_one_phrase_and_its_translation():
+    director, clock, sampler, inbox, brain, stage = rig(talk="active", lesson_every=60.0)
+    brain.decision = Decision(True, "<de>Ich habe die 51 gezogen.</de> I pulled 51. <de>Ich kann die Kamera drehen."
+                                    "</de> I can rotate the camera. <de>Ich muss wählen.</de> I must choose.} }", "happy")
+    clock.now += 61
+    sampler.frames.append(frame(clock.now))
+    assert step(director)
+    assert stage.lines == ["Ich habe die 51 gezogen. I pulled 51."]
+
+
+def test_leaked_markup_is_not_spoken():
+    from backseat.safety import spoken
+    assert spoken("Nice.<br><br> Go on.} }") == "Nice. Go on."
+    assert spoken("<de>Genau.</de> Exactly.") == "<de>Genau.</de> Exactly."
+
+
+def test_a_lesson_never_carries_an_explanation():
+    from backseat.safety import first_phrase
+    line = "<de>Die Tür ist groß.</de> The door is big. Why: The mission marker indicates a new objective."
+    assert first_phrase(line) == "<de>Die Tür ist groß.</de> The door is big."
+    assert first_phrase("<de>Genau.</de>") == "<de>Genau.</de>"
+    assert first_phrase("no German at all. Second.") == "no German at all. Second."

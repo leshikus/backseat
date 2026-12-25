@@ -50,15 +50,14 @@ def test_translations_are_spoken_in_english():
     assert segments(tagged) == [("de", "Wunderbar!"), ("en", "Wonderful!"), ("de", "Na ja,"), ("en", "maybe not.")]
 
 
-def test_respell_mode_never_uses_the_german_voice():
+def test_respell_mode_keeps_known_phrases_in_the_main_voice_and_sends_other_german_to_the_german_voice():
     from backseat.config import Voice
     from backseat.voice import EdgeVoice
     v = EdgeVoice(Voice(german_mode="respell"))
     line = add_translations("Genau, that was close. <de>Nur noch ein Zug</de>, then end turn.")
-    # Unknown German stays in the main voice too, as its own request so it is pronounced as German.
-    assert v.plan(line) == [("en", "Geh-now, exactly, that was close."), ("main-de", "Nur noch ein Zug,"),
+    # The main voice read short lesson German like "Das Schwert." as English, so it goes to the German voice.
+    assert v.plan(line) == [("en", "Geh-now, exactly, that was close."), ("de", "Nur noch ein Zug,"),
                             ("en", "then end turn.")]
-    assert all(lang != "de" for lang, _ in v.plan(line))
 
 
 def test_voice_mode_sends_all_german_to_the_german_voice():

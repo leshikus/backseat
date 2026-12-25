@@ -83,7 +83,8 @@ def parse_actions(actions: list[dict]) -> list[ChatMessage]:
         text = clean_chat(_text(renderer.get("message", {})))
         paid = renderer.get("purchaseAmountText", {}).get("simpleText", "")
         if text or paid:
-            author = clean_chat(renderer.get("authorName", {}).get("simpleText", "viewer"), 40)
+            # YouTube names are handles ("@name"); without the @ the voice says the name, not "at name".
+            author = clean_chat(renderer.get("authorName", {}).get("simpleText", "viewer"), 40).lstrip("@") or "viewer"
             out.append(ChatMessage(author, text, paid))
     return out
 

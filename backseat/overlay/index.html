@@ -157,10 +157,12 @@ const audioContext = new AudioContext();
 unlock.onclick = () => audioContext.resume().then(() => unlock.style.display = "none");
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-async function playAudio(url) {
+async function playAudio(url, mine) {
   if (audioContext.state !== "running") await Promise.race([audioContext.resume(), wait(300)]);
   if (audioContext.state !== "running") { unlock.style.display = "block"; throw new Error("audio locked"); }
   const buffer = await audioContext.decodeAudioData(await (await fetch(url)).arrayBuffer());
+  // A "stop" that came while the audio was still loading must win: there was nothing to stop yet.
+  if (replaced || mine !== generation) return;
   const source = audioContext.createBufferSource();
   analyser = audioContext.createAnalyser();
   analyser.fftSize = 1024;
@@ -177,7 +179,7 @@ async function playAudio(url) {
 let current = null, queue = Promise.resolve(), generation = 0;
 function enqueue(line, ws) {
   const mine = generation;  // lines queued before a "stop" are dropped, not played later
-  queue = queue.then(() => (replaced || mine !== generation) ? null : perform(line, ws)).catch(() => {});
+  queue = queue.then(() => (replaced || mine !== generation) ? null : perform(line, ws, mine)).catch(() => {});
 }
 function stopAll() { if (current) { try { current.stop(); } catch {} current = null; } }
 function shutUp() {
@@ -188,14 +190,14 @@ function shutUp() {
   expression = EXPRESSIONS.neutral;
 }
 
-async function perform(line, ws) {
+async function perform(line, ws, mine) {
   expression = EXPRESSIONS[line.emotion] || EXPRESSIONS.neutral;
   lookAtChat = line.look === "chat";
   caption.textContent = line.text;
   caption.classList.add("on");
   try {
     if (!line.audio) throw new Error("captions only");
-    await playAudio(line.audio);
+    await playAudio(line.audio, mine);
   } catch (err) {
     analyser = null;
     fakeTalk = !line.silent;  // silent subtitles: she doesn't move her lips

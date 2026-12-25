@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import aiohttp
 
 from .config import Voice
 from .lang import plain, respell, segments
 
+log = logging.getLogger(__name__)
 
 # (requested Hz, measured change of median pitch in Hz)
 _AVA_RESPONSE = [(-10, -14), (0, 0), (22, 42), (35, 53)]
@@ -37,14 +39,25 @@ class EdgeVoice:
         self.rate = cfg.rate
         self.pitch = cfg.pitch
 
+    RETRIES = 2  # the free service now and then answers with no audio; the same request then works
+
     async def _one(self, text: str, voice: str, pitch: str | None = None) -> bytes:
         import edge_tts
 
-        audio = bytearray()
-        async for chunk in edge_tts.Communicate(text, voice, rate=self.rate, pitch=pitch or self.pitch).stream():
-            if chunk["type"] == "audio":
-                audio.extend(chunk["data"])
-        return bytes(audio)
+        for attempt in range(self.RETRIES + 1):
+            audio = bytearray()
+            try:
+                async for chunk in edge_tts.Communicate(text, voice, rate=self.rate,
+                                                        pitch=pitch or self.pitch).stream():
+                    if chunk["type"] == "audio":
+                        audio.extend(chunk["data"])
+                return bytes(audio)
+            except (edge_tts.exceptions.NoAudioReceived, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                if attempt == self.RETRIES:
+                    raise
+                log.info("voice request failed (%s), retrying: %r", type(exc).__name__, text)
+                await asyncio.sleep(0.5 * (attempt + 1))
+        raise AssertionError("unreachable")
 
     def german_pitch(self) -> str:
         """Pitch to send for the German voice so it lands at the same height as the main voice.
@@ -65,10 +78,11 @@ class EdgeVoice:
         for lang, chunk in segments(text):
             if lang == "de" and self.german_mode == "respell":
                 # Known phrases get an English-voice spelling and stay inside the main voice's sentence.
-                # Other German (lesson words like "das Schwert") is sent to the same multilingual main
-                # voice as a request of its own, so it hears German and pronounces it as German.
+                # Other German (lesson words like "das Schwert") goes to the German voice, pitch-matched:
+                # sent alone to the multilingual main voice, a short phrase is guessed to be English.
                 sounds = respell(chunk)
-                lang, chunk = ("en", sounds) if sounds is not None else ("main-de", chunk)
+                if sounds is not None:
+                    lang, chunk = "en", sounds
             if parts and parts[-1][0] == lang:
                 parts[-1] = (lang, f"{parts[-1][1]} {chunk}")
             else:
@@ -79,7 +93,6 @@ class EdgeVoice:
         parts = self.plan(text)
         clips = await asyncio.gather(*(
             self._one(chunk, self.german_voice, self.german_pitch()) if lang == "de" else self._one(chunk, self.voice)
-            # "en" and "main-de" both use the main voice; "main-de" is just its own request
             for lang, chunk in parts
         ))
         # Every Edge voice returns the same MP3 format, so the frames join into one playable clip.

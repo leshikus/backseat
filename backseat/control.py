@@ -272,6 +272,8 @@ class Control:
                 os.environ["OPENAI_API_KEY"] = previous
             return web.json_response({"ok": False, "error": _openai_problem(str(exc), self.cfg.brain.openai_model)},
                                      status=400)
+        if self.director is not None and self.cfg.brain.backend == "openai":
+            await self._switch("openai")  # the running brain's client still holds the old key: replace it
         remembered = bool(body.get("remember")) and remember_openai_key(key)
         log.info("OpenAI key accepted%s", " and remembered for this Windows user" if remembered else "")
         return web.json_response({"ok": True, "remembered": remembered, **await self._snapshot()})

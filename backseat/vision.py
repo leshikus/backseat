@@ -82,7 +82,8 @@ class ObsSource:
         scene = self.client.get_current_program_scene().current_program_scene_name
         for item in self.client.get_scene_item_list(scene).scene_items:
             if item.get("sceneItemEnabled") and item.get("inputKind") in CAPTURE_KINDS:
-                log.info("watching OBS source %r in scene %r", item["sourceName"], scene)
+                if item["sourceName"] != getattr(self, "name", None):  # re-checked on every failed shot
+                    log.info("watching OBS source %r in scene %r", item["sourceName"], scene)
                 return item["sourceName"]
         raise LookupError(f"the live OBS scene {scene!r} has no visible game, window or display capture")
 
@@ -163,6 +164,8 @@ class Sampler:
                 if not failing:
                     hint = (" (Windows blocks capture while a UAC prompt, the lock screen or sleep is showing;"
                             " it resumes by itself)") if "BitBlt" in str(exc) else ""
+                    if "code 702" in str(exc):
+                        hint = f" (OBS draws nothing for it: is the window it captures open? {self.source.describe()})"
                     log.warning("frame capture failing: %s%s", exc, hint)
                 failing = True
             await asyncio.sleep(self.interval)
@@ -174,6 +177,11 @@ def make_source(cfg: Vision):
     if cfg.source == "obs":
         return ObsSource(cfg)
     if cfg.source == "auto":
+        from .obs_launch import port_open
+
+        if not port_open(cfg.obs_host, cfg.obs_port):  # nothing listening: skip the 2 s connect timeout
+            log.info("OBS not reachable on port %d; watching monitor %d instead", cfg.obs_port, cfg.monitor)
+            return ScreenSource(cfg.monitor)
         try:
             return ObsSource(cfg, timeout=2)
         except Exception as exc:

@@ -25,7 +25,7 @@ build-backend = "setuptools.build_meta"
 packages = ["backseat"]
 
 [tool.setuptools.package-data]
-backseat = ["overlay/*"]
+backseat = ["overlay/*", "ocr.ps1", "chatgpt.*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

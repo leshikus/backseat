@@ -25,7 +25,7 @@ $env:OPENAI_API_KEY = "..."
 
 Set `brain.backend = "fake"` in `config.toml` to test the wiring with no model or key.
 
-Start it with `.venv\Scripts\python -m backseat` (add `--brain ollama` to run locally without an API key). At launch it starts OBS if it isn't open (`vision.obs_autostart`; Backseat never closes it) and starts Ollama in the background if it isn't running (`brain.ollama_autostart`), so switching to the local brain is instant; with `--brain ollama` it also preloads the model. An Ollama that Backseat started is stopped again when Backseat exits. Talk level, voice speed, pitch, presets, brain and OpenAI key are at `http://127.0.0.1:8765/control`; open that in a normal browser, not in OBS.
+Start it with `.venv\Scripts\python -m backseat` (add `--local` to run the brain on a local Ollama model, with no API key or bill; `--local gemma4:26b` picks the model for that run). At launch it starts OBS if it isn't open (`vision.obs_autostart`) and starts Ollama in the background if it isn't running (`brain.ollama_autostart`), so switching to the local brain is instant; with `--brain ollama` it also preloads the model. An Ollama or OBS that Backseat started is closed again when Backseat exits; OBS gets a normal close, as from its X button, so it saves its scenes and asks first if it is streaming. One you opened yourself is left alone. Talk level, voice speed, pitch, presets, brain and OpenAI key are at `http://127.0.0.1:8765/control`; open that in a normal browser, not in OBS.
 
 In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Control audio via OBS** so the voice reaches the stream. Use `http://127.0.0.1:8765/?face=0` for voice and captions without the face, and add `caption=0` to hide captions. The page background is transparent, so only the face and subtitles show over the game. Only one overlay plays at a time: opening a new one tells the old one to stop.
 
@@ -38,9 +38,9 @@ In OBS, add a Browser source with URL `http://127.0.0.1:8765/` and tick **Contro
 | Active | yes | Gives no game advice of her own: asks viewers for advice, and otherwise teaches you German about the screen |
 | Very active | yes | Comments on every visible change and fills silences (the `lots` setting) |
 
-When the stream has viewers (YouTube's "watching now" count, or anyone who chatted in the last 10 minutes) and chat has been quiet, she asks them a question about the game every `director.engage_every` seconds (90 by default, `0` turns it off), in every mode except Off. The questions ask for their game advice, never giving hers, and the kind rotates: what should the player do next, this or that, was that move smart, what to watch out for, best tip, how would you build this, what happens next, your advice for a newcomer.
+When the stream has viewers (YouTube's "watching now" count, or anyone who chatted in the last 10 minutes) and chat has been quiet, she asks them a question about the game every `director.engage_every` seconds (90 by default, `0` turns it off), in every mode except Off. The questions ask for their game advice, never giving hers, and the kind rotates: what should the player do next, this or that, was that move smart, what to watch out for, best tip, how would you build this, what happens next, your advice for a newcomer. With only one person watching, which may just be you checking the stream, she asks once and then waits: no more questions until someone chats or a second viewer arrives.
 
-In Active mode, game advice comes from the viewers, not from her: when a viewer question is due she asks them what the player should do. With no viewers, or when she has just asked them, she turns German teacher every `director.lesson_every` seconds (60 by default, sooner on a new screen; `0` turns it off): a simple German phrase about something on screen, then its English translation, such as "Das Schwert. The sword. Er zieht das Schwert. He draws the sword." The kind rotates: a noun with its article, a verb for what is happening, an adjective, a plural, a number, a short sentence, a menu word. Lesson German is spoken by the same Ava voice in a request of its own, so it is pronounced as German. Chat answers and Ctrl+Alt+H still give advice, because someone asked.
+In Active mode, game advice comes from the viewers, not from her: when a viewer question is due she asks them what the player should do. With no viewers, or when she has just asked them, she turns German teacher every `director.lesson_every` seconds (240 by default, sooner on a new screen; `0` turns it off): a German phrase about something on screen, then its English translation, such as "Das Schwert. The sword. Er zieht das Schwert. He draws the sword." How hard the German is comes from `director.lesson_level`, a CEFR level from `A1` (beginner: single words, present tense) to `C1` (advanced, idiomatic); the default `A2` adds short everyday sentences, the perfect tense, separable and modal verbs. The kind rotates: a noun with its article, a verb for what is happening, an adjective, a plural, a number, a short sentence, a menu word. Lesson German is spoken by the same Ava voice in a request of its own, so it is pronounced as German. Chat answers and Ctrl+Alt+H still give advice, because someone asked.
 
 **Ctrl+Alt+M** cycles Off → Comments → Active → Very active from anywhere, even in a game. **Ctrl+Alt+H** asks for a strategy hint. For buttons inside OBS, add `http://127.0.0.1:8765/mute` under **Docks → Custom Browser Docks**. `talk = "lots"` in `config.toml` comments on every change.
 
@@ -55,6 +55,16 @@ A browser window can't be see-through, so for a floating face outside OBS there 
 ```
 
 Drag her by the face; right-click her to close. `--click-through` lets the mouse pass through her entirely, like AIRI's overlay window. It counts as an overlay, and only the newest overlay plays, so use either this or the OBS Browser source, not both. To show her on stream this way, capture the display in OBS.
+
+### Asking ChatGPT off stream
+
+Ask ChatGPT about the game in your browser, and she retells the useful part of its reply on stream in her own words. A build guide becomes a spoken description of the build, never a link. Replies that are only links, small talk or off topic are skipped.
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey. In Chrome or Edge, also turn on **Allow User Scripts** in the extension's details.
+2. While Backseat runs, open `http://127.0.0.1:8765/chatgpt.user.js` and install it. It carries a key from `.advice-token`; if you delete that file, install the script again.
+3. On chatgpt.com, open the chat or project you use for the game and click the **Backseat: off** badge in the bottom right to turn it on. In a project, the switch covers all its chats. Other chats are never sent.
+
+Only replies written while the tab is open are sent, never old ones. She skips replies while she is Off, and forgets any reply she couldn't retell within 10 minutes.
 
 ## Options
 

@@ -225,7 +225,10 @@ async def follow(url: str, state: FaceState, speaker: Speaker, stopped: threadin
         if line.get("audio"):
             try:
                 async with session.get(base + line["audio"]) as resp:
-                    length = speaker.play(await resp.read())
+                    audio = await resp.read()
+                if mine != generation[0]:  # stopped while the audio was downloading
+                    return
+                length = speaker.play(audio)
             except Exception as exc:
                 log.warning("couldn't play this line: %r", exc)
                 speaker.fake_until = time.monotonic() + length

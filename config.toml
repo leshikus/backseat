@@ -25,18 +25,18 @@ ocr = true                    # active modes: read the screen text with Windows 
 
 [chat]
 # "youtube" reads the public live chat, no API key needed. "none" is game commentary only.
-source = "none"
-video = ""                    # watch URL, video id, or @channelhandle
+source = "youtube"
+video = "@crusaderprince"                  # watch URL, video id, or @channelhandle
 
 [brain]
 # "openai" or "claude" use an API, "ollama" runs locally (for the NVIDIA card), "fake" needs nothing and tests the wiring.
-backend = "openai"
+backend = "ollama"
 openai_model = "gpt-5.6-sol"          # cheaper: "gpt-5.4-mini" or "gpt-5.4-nano"
 openai_image_detail = "auto"          # "low" makes every frame a small fixed-cost image
 model = "claude-opus-5-5"     # for backend = "claude"; "claude-haiku-5-5" is roughly 30x cheaper per call
 effort = "low"
 ollama_url = "http://127.0.0.1:11434"
-ollama_model = "qwen3-vl:8b-instruct"   # the non-thinking variant: much faster for live commentary
+ollama_model = "qwen3-vl:8b-instruct"   # 6 GB: fits beside a running game. "gemma4:26b" is smarter but needs the GPU to itself
 ollama_autostart = true       # start Ollama at launch if it isn't running (stopped on exit if Backseat started it)
 frames_per_decision = 3
 
@@ -52,8 +52,8 @@ voice = "en-US-AvaMultilingualNeural"   # multilingual, so German phrases are pr
 #   anime    rate "+14%"  pitch "+35Hz"
 rate = "+14%"
 pitch = "+35Hz"
-german_voice = "de-DE-TanjaNeural"      # used only with german_mode = "voice"
-german_mode = "respell"                 # "respell": all German in the main voice, same pitch; "voice": German by german_voice
+german_voice = "de-DE-TanjaNeural"      # pitch-matched to the main voice; says lesson German (and all German with "voice")
+german_mode = "respell"                 # "respell": known phrases (Genau, Na ja) in the main voice, other German by german_voice; "voice": all German by german_voice
 sovits_url = "http://127.0.0.1:9880"
 sovits_ref_audio = ""         # path to a 3-10 s clip of the target voice, as seen by the server
 sovits_ref_text = ""          # exact transcript of that clip
@@ -77,7 +77,8 @@ min_decision_interval = 6.0   # minimum seconds between model calls
 # Measured: 10% darker = 0.03, camera flip = 0.08-0.15, cut to a loading screen = 0.25.
 change_threshold = 0.08       # "lots" only; "some" waits for 0.2
 max_calls_per_hour = 360      # hard spending cap
-lesson_every = 60.0           # "active": a German phrase about the screen, translated, this often when no viewer question is due; 0 = never
+lesson_every = 240.0          # "active": a German phrase about the screen, translated, this often when no viewer question is due; 0 = never
+lesson_level = "A2"           # how hard lesson German is, by CEFR level: "A1" (beginner), "A2", "B1", "B2", "C1" (advanced)
 engage_every = 90.0           # viewers watching and chat quiet: ask them a question about the game this often; 0 = never
 blocked_words = []            # lines containing any of these are never spoken
 

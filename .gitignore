@@ -5,3 +5,4 @@ __pycache__/
 logs/
 .env
 voice-samples/
+.advice-token

@@ -71,8 +71,9 @@ class Director:
     min_decision_interval: float = 6.0
     change_threshold: float = 0.08  # used by "lots"; "some" waits for 0.2, a cut to a new screen
     max_calls_per_hour: int = 360
-    lesson_every: float = 60.0  # "active": German phrase about the screen when no viewer question is due; 0 = never
     engage_every: float = 90.0  # with viewers watching and chat quiet, ask them a question this often; 0 = never
+    lesson_every: float = 240.0  # "active": German phrase about the screen when no viewer question is due; 0 = never
+    lesson_level: str = "A2"  # how hard lesson German is: "A1" (beginner) to "C1" (advanced)
     blocked_words: list[str] = field(default_factory=list)
 
 
